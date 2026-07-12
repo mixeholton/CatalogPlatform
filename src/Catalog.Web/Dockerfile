@@ -26,7 +26,8 @@ RUN dotnet publish src/Catalog.Web/Catalog.Web.csproj \
 FROM mcr.microsoft.com/dotnet/aspnet:${DOTNET_VERSION} AS runtime
 WORKDIR /app
 
-RUN groupadd --gid 1000 app && useradd --uid 1000 --gid app --shell /bin/bash --create-home app
+# Run as the non-root 'app' user that ships with the .NET 8 runtime image
+# (UID/GID 1000). Don't recreate it — groupadd/useradd would fail (exit 9).
 USER app
 
 COPY --from=build --chown=app:app /app/publish ./
