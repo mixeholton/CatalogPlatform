@@ -21,6 +21,9 @@
     </PackageReference>
     <PackageReference Include="FluentAssertions" Version="6.12.1" />
     <PackageReference Include="Microsoft.Playwright" Version="1.47.0" />
+    <!-- Playwright 1.47 pulls System.Text.Json 6.0.0, flagged High by
+         GHSA-8g4q-xg66-9fp4. Pin the patched 8.0.x that matches the runtime. -->
+    <PackageReference Include="System.Text.Json" Version="8.0.5" />
     <PackageReference Include="coverlet.collector" Version="6.0.2">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>

@@ -11,6 +11,11 @@
     <PackageReference Include="MediatR" Version="12.4.1" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="8.0.10" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="8.0.10" />
+    <!-- Pin patched native SQLite: EF 8.0.10 pulls SQLitePCLRaw 2.1.6, which is
+         flagged High by GHSA-2m69-gcr7-jv3q (vulnerable <= 2.1.11). 2.1.12 is the
+         patched release; it upgrades the whole family (core/provider/lib) and
+         flows transitively to Api and the test projects. -->
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.12" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="8.0.10">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
