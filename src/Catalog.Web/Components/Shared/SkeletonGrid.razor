@@ -1,0 +1,18 @@
+@* Loading shimmer that mimics the card grid *@
+
+<div class="card-grid">
+    @for (var i = 0; i < Count; i++)
+    {
+        <div class="item-card">
+            <div class="item-cover skel"></div>
+            <div class="item-body">
+                <div class="skel" style="height: 16px; width: 80%; margin-bottom: 8px;"></div>
+                <div class="skel" style="height: 12px; width: 60%;"></div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int Count { get; set; } = 12;
+}

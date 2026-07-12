@@ -1,0 +1,15 @@
+**/bin/
+**/obj/
+**/.vs/
+**/.vscode/
+**/.idea/
+**/node_modules/
+**/TestResults/
+**/.git/
+**/.github/
+*.db
+*.db-shm
+*.db-wal
+*.user
+.dockerignore
+Dockerfile

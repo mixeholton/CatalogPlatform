@@ -1,0 +1,54 @@
+@page "/catalog-vertical-route/{Id:guid}"
+@rendermode InteractiveServer
+@inject IApiClient Api
+@using Catalog.Shared.Contracts.CatalogVerticalNames
+
+<PageTitle>@(_item?.Title ?? "CatalogVerticalName")</PageTitle>
+
+<a class="back-link" href="/catalog-vertical-route">← CatalogVerticalPlural</a>
+
+@if (_loading) { <div class="state">Loading…</div> }
+else if (_item is null) { <div class="state"><h3>Not found</h3></div> }
+else
+{
+    <section class="detail-hero">
+        <div class="detail-cover" style="@CoverStyle(_item.ImageUrl)"></div>
+        <div class="detail-info">
+            <div class="eyebrow">CatalogVerticalName@if (_item.Year.HasValue) { <text> · @_item.Year</text> }</div>
+            <h1>@_item.Title</h1>
+
+            @if (_item.Rating.HasValue)
+            {
+                <div class="detail-rating">
+                    <span class="star">★</span>@_item.Rating.Value.ToString("0.0")
+                    <span class="muted small">/ 10</span>
+                </div>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(_item.Description))
+            { <p class="detail-description">@_item.Description</p> }
+
+            <div class="detail-facts">
+                @if (!string.IsNullOrWhiteSpace(_item.Genre))
+                { <div class="fact"><div class="fact-label">Genre</div><div class="fact-value">@_item.Genre</div></div> }
+                @if (_item.Year.HasValue)
+                { <div class="fact"><div class="fact-label">Year</div><div class="fact-value">@_item.Year</div></div> }
+            </div>
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private CatalogVerticalNameDto? _item;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _item = await Api.GetAsync<CatalogVerticalNameDto>($"/api/v1/catalog-vertical-route/{Id}"); }
+        finally { _loading = false; }
+    }
+
+    private static string CoverStyle(string? url) =>
+        string.IsNullOrWhiteSpace(url) ? "" : $"background-image: url('{url}');";
+}

@@ -1,0 +1,417 @@
+@page "/scrum/backlogs/{Id:guid}"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject IApiClient Api
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>@(_backlog?.Name ?? "Backlog")</PageTitle>
+
+@if (_backlog is not null)
+{
+    <a class="back-link" href="@($"/scrum/{_backlog.RepositoryId}")">← Repository</a>
+}
+else
+{
+    <a class="back-link" href="/scrum">← Repositories</a>
+}
+
+<section class="catalog-page">
+@if (_loading) { <div class="state">Loading…</div> }
+else if (_backlog is null) { <div class="state"><h3>Not found</h3></div> }
+else
+{
+    <header class="catalog-header">
+        @if (!_editing)
+        {
+            <div class="scrum-toolbar">
+                <div>
+                    <div class="eyebrow">Backlog</div>
+                    <h1 style="margin-bottom: 4px;">@_backlog.Name</h1>
+                    @if (!string.IsNullOrWhiteSpace(_backlog.Description))
+                    {
+                        <p class="subtitle">@_backlog.Description</p>
+                    }
+                </div>
+                <div class="form-actions">
+                    <button class="btn" @onclick="StartEdit">Edit</button>
+                    <button class="btn" @onclick="DeleteBacklogAsync">Delete</button>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="inline-form">
+                <h4>Edit backlog</h4>
+                <div class="form-row">
+                    <label>Name</label>
+                    <input @bind="_editName" @bind:event="oninput" />
+                </div>
+                <div class="form-row">
+                    <label>Description</label>
+                    <textarea rows="2" @bind="_editDescription" @bind:event="oninput"></textarea>
+                </div>
+                @if (_editError is not null) { <p class="error">@_editError</p> }
+                <div class="form-actions">
+                    <button class="btn primary" @onclick="SaveEditAsync" disabled="@_saving">
+                        @(_saving ? "Saving…" : "Save")
+                    </button>
+                    <button class="btn" @onclick="() => _editing = false">Cancel</button>
+                </div>
+            </div>
+        }
+    </header>
+
+    <div class="catalog-body">
+        <aside class="filters">
+            <div class="filters-head">
+                <h4>Filters</h4>
+                <button class="filters-clear" @onclick="ClearFilters">Reset</button>
+            </div>
+
+            <div class="filter-group">
+                <label class="filter-label">Search</label>
+                <input class="search-input" placeholder="title…"
+                       @bind="_search" @bind:event="oninput" @bind:after="DebouncedReload" />
+            </div>
+
+            <div class="filter-group">
+                <label class="filter-label">Type</label>
+                <select class="filter-select" @bind="_type" @bind:after="ReloadAsync">
+                    <option value="">All</option>
+                    <option value="Epic">Epic</option>
+                    <option value="Story">Story</option>
+                    <option value="Task">Task</option>
+                    <option value="Bug">Bug</option>
+                </select>
+            </div>
+
+            <div class="filter-group">
+                <label class="filter-label">Status</label>
+                <select class="filter-select" @bind="_status" @bind:after="ReloadAsync">
+                    <option value="">All</option>
+                    @foreach (var s in _statusOptions)
+                    {
+                        <option value="@s.Key">@s.Name</option>
+                    }
+                </select>
+            </div>
+
+            <div class="filter-group">
+                <label class="filter-label">Priority</label>
+                <select class="filter-select" @bind="_priority" @bind:after="ReloadAsync">
+                    <option value="">All</option>
+                    <option value="Low">Low</option>
+                    <option value="Medium">Medium</option>
+                    <option value="High">High</option>
+                    <option value="Critical">Critical</option>
+                </select>
+            </div>
+
+            <div class="filter-group">
+                <label class="filter-label">Assignee</label>
+                <select class="filter-select" @bind="_assignee" @bind:after="ReloadAsync">
+                    <option value="">Anyone</option>
+                    <option value="me">Assigned to me</option>
+                    <option value="none">Unassigned</option>
+                </select>
+            </div>
+
+            <div class="filter-group">
+                <label class="filter-label">Sort</label>
+                <select class="filter-select" @bind="_sort" @bind:after="ReloadAsync">
+                    <option value="">Rank</option>
+                    <option value="rank-desc">Rank (desc)</option>
+                    <option value="priority">Priority (high → low)</option>
+                    <option value="priority-desc">Priority (low → high)</option>
+                    <option value="title">Title (A–Z)</option>
+                    <option value="title-desc">Title (Z–A)</option>
+                    <option value="points">Story points (low → high)</option>
+                    <option value="points-desc">Story points (high → low)</option>
+                    <option value="created">Newest first</option>
+                    <option value="created-asc">Oldest first</option>
+                </select>
+            </div>
+        </aside>
+
+        <div class="results">
+            <div class="scrum-toolbar">
+                <span class="results-count">
+                    @if (_data is not null)
+                    {
+                        <text><strong>@_data.TotalCount</strong> item@(_data.TotalCount == 1 ? "" : "s")</text>
+                    }
+                    else { <text>Loading…</text> }
+                </span>
+                <button class="btn primary" @onclick="() => _showCreateItem = true">+ New Item</button>
+            </div>
+
+            @if (_itemsLoading) { <div class="state">Loading…</div> }
+            else if (_itemsError is not null) { <div class="error">@_itemsError</div> }
+            else if (_data is null || _data.Items.Count == 0)
+            {
+                <div class="state">
+                    <div class="state-icon">∅</div>
+                    <h3>No work items match your filters</h3>
+                    <p>Try clearing some filters, or create a new item.</p>
+                </div>
+            }
+            else
+            {
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Rank</th>
+                            <th>Type</th>
+                            <th>Title</th>
+                            <th>Status</th>
+                            <th>Priority</th>
+                            <th>Points</th>
+                            <th>Assignee</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in _data.Items)
+                        {
+                            <tr>
+                                <td>@item.Rank</td>
+                                <td><span class="badge badge-type-@item.Type.ToLowerInvariant()">@item.Type</span></td>
+                                <td><span class="item-link" @onclick="() => _editItem = item">@item.Title</span></td>
+                                <td>@StatusName(item.Status)</td>
+                                <td><span class="badge badge-priority-@item.Priority.ToLowerInvariant()">@item.Priority</span></td>
+                                <td>@(item.StoryPoints?.ToString() ?? "—")</td>
+                                <td>@AssigneeLabel(item.AssigneeUserId)</td>
+                                <td><button class="icon-btn" title="Delete" @onclick="() => DeleteItemAsync(item)">✕</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+
+                <Pagination Page="_data.Page" TotalPages="_data.TotalPages" OnGo="GoToPage" />
+            }
+        </div>
+    </div>
+}
+</section>
+
+@if (_showCreateItem || _editItem is not null)
+{
+    <WorkItemEditDialog RepositoryId="_backlog!.RepositoryId"
+                         Item="_editItem"
+                         DefaultBacklogId="_backlog!.Id"
+                         DefaultStatus="@(_statusOptions.FirstOrDefault()?.Key ?? "todo")"
+                         StatusOptions="_statusOptions.Select(s => s.Key).ToList()"
+                         Backlogs="_repoBacklogs"
+                         CurrentUserId="_currentUserId"
+                         OnClose="CloseDialog"
+                         OnSaved="SavedAsync" />
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    [CascadingParameter] private Task<AuthenticationState>? AuthStateTask { get; set; }
+
+    private BacklogDto? _backlog;
+    private bool _loading = true;
+
+    private bool _editing;
+    private string _editName = "";
+    private string _editDescription = "";
+    private string? _editError;
+    private bool _saving;
+
+    private PagedResult<WorkItemDto>? _data;
+    private bool _itemsLoading = true;
+    private string? _itemsError;
+    private int _page = 1;
+    private const int PageSize = 25;
+
+    private string _search = "";
+    private string _type = "";
+    private string _status = "";
+    private string _priority = "";
+    private string _assignee = "";
+    private string _sort = "";
+
+    private List<BoardColumnDto> _statusOptions = new();
+    private List<BacklogDto> _repoBacklogs = new();
+    private Guid _currentUserId;
+
+    private bool _showCreateItem;
+    private WorkItemDto? _editItem;
+
+    private System.Threading.CancellationTokenSource? _debounceCts;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthStateTask is not null)
+        {
+            var state = await AuthStateTask;
+            var sub = state.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                   ?? state.User.FindFirst("sub")?.Value;
+            Guid.TryParse(sub, out _currentUserId);
+        }
+
+        await LoadBacklogAsync();
+        if (_backlog is not null)
+        {
+            await LoadRepoContextAsync();
+            await ReloadItemsAsync();
+        }
+        _loading = false;
+    }
+
+    private async Task LoadBacklogAsync()
+    {
+        _backlog = await Api.GetAsync<BacklogDto>($"/api/v1/scrum/backlogs/{Id}");
+    }
+
+    private async Task LoadRepoContextAsync()
+    {
+        var boards = await Api.GetAsync<List<BoardDto>>($"/api/v1/scrum/repositories/{_backlog!.RepositoryId}/boards");
+        if (boards is not null)
+        {
+            _statusOptions = boards
+                .SelectMany(b => b.Columns)
+                .GroupBy(c => c.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First())
+                .OrderBy(c => c.Order)
+                .ToList();
+        }
+
+        var backlogs = await Api.GetAsync<List<BacklogDto>>($"/api/v1/scrum/repositories/{_backlog!.RepositoryId}/backlogs");
+        if (backlogs is not null) _repoBacklogs = backlogs;
+    }
+
+    private string StatusName(string key)
+    {
+        var match = _statusOptions.FirstOrDefault(s => string.Equals(s.Key, key, StringComparison.OrdinalIgnoreCase));
+        return match?.Name ?? key;
+    }
+
+    private string AssigneeLabel(Guid? assigneeUserId)
+    {
+        if (assigneeUserId is null) return "—";
+        return assigneeUserId == _currentUserId ? "Me" : assigneeUserId.Value.ToString()[..8];
+    }
+
+    private async Task DebouncedReload()
+    {
+        _debounceCts?.Cancel();
+        _debounceCts = new System.Threading.CancellationTokenSource();
+        var ct = _debounceCts.Token;
+        try
+        {
+            await Task.Delay(300, ct);
+            await ReloadAsync();
+        }
+        catch (TaskCanceledException) { /* user kept typing */ }
+    }
+
+    private async Task ReloadAsync()
+    {
+        _page = 1;
+        await ReloadItemsAsync();
+    }
+
+    private async Task ReloadItemsAsync()
+    {
+        _itemsLoading = true;
+        _itemsError = null;
+        StateHasChanged();
+        try
+        {
+            var qs = new List<string>
+            {
+                $"page={_page}",
+                $"pageSize={PageSize}"
+            };
+            if (!string.IsNullOrWhiteSpace(_search))   qs.Add($"search={Uri.EscapeDataString(_search)}");
+            if (!string.IsNullOrWhiteSpace(_type))     qs.Add($"type={_type}");
+            if (!string.IsNullOrWhiteSpace(_status))   qs.Add($"status={Uri.EscapeDataString(_status)}");
+            if (!string.IsNullOrWhiteSpace(_priority)) qs.Add($"priority={_priority}");
+            if (_assignee == "me")                     qs.Add($"assigneeUserId={_currentUserId}");
+            else if (_assignee == "none")              qs.Add("unassigned=true");
+            if (!string.IsNullOrWhiteSpace(_sort))     qs.Add($"sort={_sort}");
+
+            _data = await Api.GetAsync<PagedResult<WorkItemDto>>($"/api/v1/scrum/backlogs/{Id}/items?{string.Join('&', qs)}");
+        }
+        catch (Exception ex) { _itemsError = $"Failed to load: {ex.Message}"; }
+        finally { _itemsLoading = false; }
+    }
+
+    private async Task GoToPage(int p)
+    {
+        _page = p;
+        await ReloadItemsAsync();
+    }
+
+    private async Task ClearFilters()
+    {
+        _search = ""; _type = ""; _status = ""; _priority = ""; _assignee = ""; _sort = ""; _page = 1;
+        await ReloadItemsAsync();
+    }
+
+    private void StartEdit()
+    {
+        if (_backlog is null) return;
+        _editName = _backlog.Name;
+        _editDescription = _backlog.Description;
+        _editError = null;
+        _editing = true;
+    }
+
+    private async Task SaveEditAsync()
+    {
+        _editError = null;
+        if (string.IsNullOrWhiteSpace(_editName))
+        {
+            _editError = "Name is required.";
+            return;
+        }
+
+        _saving = true;
+        try
+        {
+            await Api.PutAsync($"/api/v1/scrum/backlogs/{Id}", new UpdateBacklogRequest(_editName.Trim(), _editDescription.Trim()));
+            _editing = false;
+            await LoadBacklogAsync();
+        }
+        catch (Exception ex) { _editError = $"Save failed: {ex.Message}"; }
+        finally { _saving = false; }
+    }
+
+    private async Task DeleteBacklogAsync()
+    {
+        if (_backlog is null) return;
+        var confirmed = await JS.InvokeAsync<bool>("confirm", $"Delete backlog \"{_backlog.Name}\"?");
+        if (!confirmed) return;
+
+        var repoId = _backlog.RepositoryId;
+        await Api.DeleteAsync($"/api/v1/scrum/backlogs/{Id}");
+        Nav.NavigateTo($"/scrum/{repoId}");
+    }
+
+    private async Task DeleteItemAsync(WorkItemDto item)
+    {
+        var confirmed = await JS.InvokeAsync<bool>("confirm", $"Delete \"{item.Title}\"?");
+        if (!confirmed) return;
+
+        await Api.DeleteAsync($"/api/v1/scrum/work-items/{item.Id}");
+        await ReloadItemsAsync();
+    }
+
+    private void CloseDialog()
+    {
+        _showCreateItem = false;
+        _editItem = null;
+    }
+
+    private async Task SavedAsync()
+    {
+        _showCreateItem = false;
+        _editItem = null;
+        await ReloadItemsAsync();
+    }
+}

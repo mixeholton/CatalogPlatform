@@ -1,0 +1,48 @@
+@page "/books/{Id:guid}"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject IApiClient Api
+
+<PageTitle>@(_item?.Title ?? "Book")</PageTitle>
+
+<a class="back-link" href="/books">← Books</a>
+
+@if (_loading) { <div class="state">Loading…</div> }
+else if (_item is null) { <div class="state"><h3>Not found</h3></div> }
+else
+{
+    <section class="detail-hero">
+        <div class="detail-cover" style="@CoverStyle(_item.ImageUrl)"></div>
+        <div class="detail-info">
+            <div class="eyebrow">Book@if (_item.PublishedYear.HasValue) { <text> · @_item.PublishedYear</text> }</div>
+            <h1>@_item.Title</h1>
+            <p class="detail-byline">by @_item.Author</p>
+
+            @if (!string.IsNullOrWhiteSpace(_item.Description))
+            { <p class="detail-description">@_item.Description</p> }
+
+            <div class="detail-facts">
+                <div class="fact"><div class="fact-label">Genre</div><div class="fact-value">@_item.Genre</div></div>
+                @if (_item.Pages.HasValue)
+                { <div class="fact"><div class="fact-label">Pages</div><div class="fact-value">@_item.Pages</div></div> }
+                @if (!string.IsNullOrWhiteSpace(_item.Isbn))
+                { <div class="fact"><div class="fact-label">ISBN</div><div class="fact-value" style="font-size: 14px;">@_item.Isbn</div></div> }
+            </div>
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private BookDto? _item;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _item = await Api.GetAsync<BookDto>($"/api/v1/books/{Id}"); }
+        finally { _loading = false; }
+    }
+
+    private static string CoverStyle(string? url) =>
+        string.IsNullOrWhiteSpace(url) ? "" : $"background-image: url('{url}');";
+}

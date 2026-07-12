@@ -1,0 +1,50 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "Catalog Platform",
+  "classifications": [ "Catalog", "Vertical", "DDD", "CQRS" ],
+  "name": "Catalog Vertical Slice",
+  "identity": "Catalog.Templates.Vertical",
+  "shortName": "catalog-vertical",
+  "tags": {
+    "language": "C#",
+    "type": "item"
+  },
+  "sourceName": "CatalogVerticalName",
+  "preferNameDirectory": false,
+  "symbols": {
+    "PluralName": {
+      "type": "parameter",
+      "datatype": "string",
+      "description": "Plural form of the topic (e.g. 'Songs' if name is 'Song'). Required.",
+      "replaces": "CatalogVerticalPlural",
+      "isRequired": true
+    },
+    "RouteSegment": {
+      "type": "parameter",
+      "datatype": "string",
+      "description": "URL slug, lowercase, kebab-case (e.g. 'songs' or 'tv-shows'). Required.",
+      "replaces": "catalog-vertical-route",
+      "isRequired": true
+    }
+  },
+  "primaryOutputs": [
+    { "path": "src/Catalog.Domain/CatalogVerticalNames/CatalogVerticalName.cs" },
+    { "path": "src/Catalog.Infrastructure/Persistence/Configurations/CatalogVerticalNameConfiguration.cs" },
+    { "path": "src/Catalog.Shared/Contracts/CatalogVerticalNames/CatalogVerticalNameDto.cs" },
+    { "path": "src/Catalog.Application/CatalogVerticalNames/Queries/CatalogVerticalNameQueries.cs" },
+    { "path": "src/Catalog.Api/Endpoints/CatalogVerticalNameEndpoints.cs" },
+    { "path": "src/Catalog.Web/Components/Pages/CatalogVerticalNamesPage.razor" },
+    { "path": "src/Catalog.Web/Components/Pages/CatalogVerticalNameDetail.razor" }
+  ],
+  "postActions": [
+    {
+      "description": "Open the WIRING-UP.md checklist so you know which 4 files need a one-line edit.",
+      "manualInstructions": [
+        {
+          "text": "Open the generated WIRING-UP.md in your editor — it lists the 4 files needing a one-line edit (CatalogDbContext, Program.cs, MainLayout.razor, _Imports.razor)."
+        }
+      ],
+      "continueOnError": true
+    }
+  ]
+}

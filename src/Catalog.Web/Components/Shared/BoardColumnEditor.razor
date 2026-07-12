@@ -1,0 +1,82 @@
+<div class="board-column-editor">
+    @for (var i = 0; i < Columns.Count; i++)
+    {
+        var idx = i;
+        var col = Columns[idx];
+        <div class="column-editor-row">
+            <input placeholder="key (e.g. todo)" value="@col.Key"
+                   @oninput="e => UpdateKey(idx, e.Value?.ToString() ?? string.Empty)" />
+            <input placeholder="Display name" value="@col.Name"
+                   @oninput="e => UpdateName(idx, e.Value?.ToString() ?? string.Empty)" />
+            <input type="number" min="0" placeholder="WIP" value="@col.WipLimit"
+                   @oninput="e => UpdateWip(idx, e.Value?.ToString())" />
+            <div class="reorder-btns">
+                <button type="button" class="icon-btn" disabled="@(idx == 0)" @onclick="() => MoveUp(idx)">↑</button>
+                <button type="button" class="icon-btn" disabled="@(idx == Columns.Count - 1)" @onclick="() => MoveDown(idx)">↓</button>
+            </div>
+            <button type="button" class="icon-btn" title="Remove column" @onclick="() => Remove(idx)">✕</button>
+        </div>
+    }
+    <button type="button" class="btn" @onclick="Add">+ Add column</button>
+</div>
+
+@code {
+    [Parameter] public List<BoardColumnDto> Columns { get; set; } = new();
+    [Parameter] public EventCallback<List<BoardColumnDto>> ColumnsChanged { get; set; }
+
+    private async Task NotifyAsync() => await ColumnsChanged.InvokeAsync(Columns);
+
+    private async Task UpdateKey(int idx, string value)
+    {
+        Columns[idx] = Columns[idx] with { Key = value };
+        await NotifyAsync();
+    }
+
+    private async Task UpdateName(int idx, string value)
+    {
+        Columns[idx] = Columns[idx] with { Name = value };
+        await NotifyAsync();
+    }
+
+    private async Task UpdateWip(int idx, string? value)
+    {
+        int? wip = int.TryParse(value, out var w) && w >= 0 ? w : null;
+        Columns[idx] = Columns[idx] with { WipLimit = wip };
+        await NotifyAsync();
+    }
+
+    private async Task Add()
+    {
+        Columns.Add(new BoardColumnDto($"column-{Columns.Count + 1}", "New Column", Columns.Count, null));
+        await NotifyAsync();
+    }
+
+    private async Task Remove(int idx)
+    {
+        Columns.RemoveAt(idx);
+        Reorder();
+        await NotifyAsync();
+    }
+
+    private async Task MoveUp(int idx)
+    {
+        if (idx == 0) return;
+        (Columns[idx - 1], Columns[idx]) = (Columns[idx], Columns[idx - 1]);
+        Reorder();
+        await NotifyAsync();
+    }
+
+    private async Task MoveDown(int idx)
+    {
+        if (idx == Columns.Count - 1) return;
+        (Columns[idx + 1], Columns[idx]) = (Columns[idx], Columns[idx + 1]);
+        Reorder();
+        await NotifyAsync();
+    }
+
+    private void Reorder()
+    {
+        for (var i = 0; i < Columns.Count; i++)
+            Columns[i] = Columns[i] with { Order = i };
+    }
+}

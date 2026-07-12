@@ -1,0 +1,22 @@
+@if (TotalPages > 1)
+{
+    <div class="pagination">
+        <button class="page-btn" disabled="@(Page <= 1)" @onclick="() => Go(1)">‹‹</button>
+        <button class="page-btn" disabled="@(Page <= 1)" @onclick="() => Go(Page - 1)">‹ Prev</button>
+        <span class="page-info">Page @Page / @TotalPages</span>
+        <button class="page-btn" disabled="@(Page >= TotalPages)" @onclick="() => Go(Page + 1)">Next ›</button>
+        <button class="page-btn" disabled="@(Page >= TotalPages)" @onclick="() => Go(TotalPages)">››</button>
+    </div>
+}
+
+@code {
+    [Parameter] public int Page { get; set; }
+    [Parameter] public int TotalPages { get; set; }
+    [Parameter] public EventCallback<int> OnGo { get; set; }
+
+    private async Task Go(int p)
+    {
+        if (p < 1 || p > TotalPages || p == Page) return;
+        await OnGo.InvokeAsync(p);
+    }
+}

@@ -1,0 +1,79 @@
+@page "/boardgames/{Id:guid}"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject IApiClient Api
+@inject NavigationManager Nav
+
+<PageTitle>@(_item?.Title ?? "Boardgame")</PageTitle>
+
+<a class="back-link" href="/boardgames">← Boardgames</a>
+
+@if (_loading) { <div class="state">Loading…</div> }
+else if (_item is null) { <div class="state"><h3>Not found</h3></div> }
+else
+{
+    <section class="detail-hero">
+        <div class="detail-cover" style="@CoverStyle(_item.ImageUrl)"></div>
+
+        <div class="detail-info">
+            <div class="eyebrow">Boardgame</div>
+            <h1>@_item.Title</h1>
+            @if (!string.IsNullOrWhiteSpace(_item.Designer))
+            { <p class="detail-byline">designed by @_item.Designer</p> }
+
+            @if (_item.Rating.HasValue)
+            {
+                <div class="detail-rating">
+                    <span class="star">★</span>
+                    @_item.Rating.Value.ToString("0.00")
+                    <span class="muted small">/ 10</span>
+                </div>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(_item.Description))
+            {
+                <p class="detail-description">@_item.Description</p>
+            }
+
+            <div class="detail-facts">
+                <div class="fact">
+                    <div class="fact-label">Players</div>
+                    <div class="fact-value">@_item.MinPlayers&ndash;@_item.MaxPlayers</div>
+                </div>
+                <div class="fact">
+                    <div class="fact-label">Play time</div>
+                    <div class="fact-value">@_item.PlayTimeMinutes min</div>
+                </div>
+                @if (_item.YearPublished.HasValue)
+                {
+                    <div class="fact">
+                        <div class="fact-label">Year</div>
+                        <div class="fact-value">@_item.YearPublished</div>
+                    </div>
+                }
+                @if (!string.IsNullOrWhiteSpace(_item.Publisher))
+                {
+                    <div class="fact">
+                        <div class="fact-label">Publisher</div>
+                        <div class="fact-value">@_item.Publisher</div>
+                    </div>
+                }
+            </div>
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private BoardgameDto? _item;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _item = await Api.GetAsync<BoardgameDto>($"/api/v1/boardgames/{Id}"); }
+        finally { _loading = false; }
+    }
+
+    private static string CoverStyle(string? url) =>
+        string.IsNullOrWhiteSpace(url) ? "" : $"background-image: url('{url}');";
+}

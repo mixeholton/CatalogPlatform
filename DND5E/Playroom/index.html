@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>D&D 5E Playroom</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">&#9733;</span>
+      <span class="brand-name">D&amp;D 5E Playroom</span>
+    </div>
+    <nav class="tabs" id="tabs">
+      <button class="tab active" data-view="dashboard">Dashboard</button>
+      <button class="tab" data-view="characters">Characters</button>
+      <button class="tab" data-view="npcs">NPCs</button>
+      <button class="tab" data-view="enemies">Enemies</button>
+      <button class="tab" data-view="items">Items</button>
+      <button class="tab" data-view="combat">Combat</button>
+      <button class="tab" data-view="map">Battle Map</button>
+      <button class="tab" data-view="campaigns">Campaigns</button>
+      <button class="tab" data-view="tools">Tools</button>
+    </nav>
+    <div class="topbar-actions">
+      <button class="btn-ghost" id="diceToggle" title="Dice roller">&#127922; Dice</button>
+      <button class="btn-ghost" id="dataMenuBtn" title="Save / Load">&#9776;</button>
+    </div>
+  </header>
+
+  <main id="view"></main>
+
+  <!-- Floating dice roller -->
+  <div id="dicePanel" class="dice-panel hidden">
+    <div class="dice-head">
+      <strong>Dice Roller</strong>
+      <button class="x" id="diceClose">&times;</button>
+    </div>
+    <div class="dice-quick">
+      <button data-die="4">d4</button>
+      <button data-die="6">d6</button>
+      <button data-die="8">d8</button>
+      <button data-die="10">d10</button>
+      <button data-die="12">d12</button>
+      <button data-die="20">d20</button>
+      <button data-die="100">d100</button>
+    </div>
+    <div class="dice-adv">
+      <button id="rollAdv" class="mini">Adv</button>
+      <button id="rollDis" class="mini">Dis</button>
+    </div>
+    <div class="dice-custom">
+      <input type="text" id="diceExpr" placeholder="e.g. 2d6+3, 4d6k3" />
+      <button id="diceRoll">Roll</button>
+    </div>
+    <div id="diceLog" class="dice-log"></div>
+  </div>
+
+  <!-- Data menu modal -->
+  <div id="dataModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head"><strong>Save &amp; Load</strong><button class="x" id="dataClose">&times;</button></div>
+      <div class="modal-body">
+        <p class="muted">Everything is auto-saved in this browser. Use export to back up or move to another device.</p>
+        <div class="stack">
+          <button class="btn" id="exportBtn">&#11015; Export all data (JSON)</button>
+          <label class="btn" for="importFile">&#11014; Import data (JSON)</label>
+          <input type="file" id="importFile" accept="application/json" hidden />
+          <button class="btn-danger" id="wipeBtn">&#9888; Wipe all data</button>
+        </div>
+        <div id="dataMsg" class="muted"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Generic modal host -->
+  <div id="modalHost"></div>
+
+  <div id="toast" class="toast hidden"></div>
+</div>
+
+<script src="data.js"></script>
+<script src="dice.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

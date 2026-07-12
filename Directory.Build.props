@@ -1,0 +1,15 @@
+<Project>
+
+  <PropertyGroup>
+    <LangVersion>12</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <Company>Catalog Platform</Company>
+    <Authors>Catalog Platform contributors</Authors>
+    <Copyright>© $([System.DateTime]::Now.Year) Catalog Platform</Copyright>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+
+</Project>

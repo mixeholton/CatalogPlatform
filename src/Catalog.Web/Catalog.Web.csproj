@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Catalog.Web</RootNamespace>
+    <UserSecretsId>catalog-web-dev-secrets-001</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Catalog.Helpers\Catalog.Helpers.csproj" />
+    <ProjectReference Include="..\Catalog.Shared\Catalog.Shared.csproj" />
+  </ItemGroup>
+
+</Project>

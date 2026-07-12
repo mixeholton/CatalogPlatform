@@ -1,0 +1,55 @@
+@page "/computer-games/{Id:guid}"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject IApiClient Api
+
+<PageTitle>@(_item?.Title ?? "Game")</PageTitle>
+
+<a class="back-link" href="/computer-games">← Computer Games</a>
+
+@if (_loading) { <div class="state">Loading…</div> }
+else if (_item is null) { <div class="state"><h3>Not found</h3></div> }
+else
+{
+    <section class="detail-hero">
+        <div class="detail-cover" style="@CoverStyle(_item.ImageUrl)"></div>
+        <div class="detail-info">
+            <div class="eyebrow">Computer Game · @_item.ReleaseYear</div>
+            <h1>@_item.Title</h1>
+            <p class="detail-byline">@_item.Studio · @_item.Platform</p>
+
+            @if (_item.Rating.HasValue)
+            {
+                <div class="detail-rating">
+                    <span class="star">★</span>@_item.Rating.Value.ToString("0.0")
+                    <span class="muted small">/ 10</span>
+                </div>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(_item.Description))
+            { <p class="detail-description">@_item.Description</p> }
+
+            <div class="detail-facts">
+                <div class="fact"><div class="fact-label">Platform</div><div class="fact-value">@_item.Platform</div></div>
+                <div class="fact"><div class="fact-label">Year</div><div class="fact-value">@_item.ReleaseYear</div></div>
+                @if (!string.IsNullOrWhiteSpace(_item.Genre))
+                { <div class="fact"><div class="fact-label">Genre</div><div class="fact-value">@_item.Genre</div></div> }
+            </div>
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private ComputerGameDto? _item;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _item = await Api.GetAsync<ComputerGameDto>($"/api/v1/computer-games/{Id}"); }
+        finally { _loading = false; }
+    }
+
+    private static string CoverStyle(string? url) =>
+        string.IsNullOrWhiteSpace(url) ? "" : $"background-image: url('{url}');";
+}

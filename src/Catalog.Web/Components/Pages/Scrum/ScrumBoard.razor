@@ -1,0 +1,387 @@
+@page "/scrum/boards/{Id:guid}"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject IApiClient Api
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>@(_board?.Name ?? "Board")</PageTitle>
+
+@if (_board is not null)
+{
+    <a class="back-link" href="@($"/scrum/{_board.RepositoryId}")">← Repository</a>
+}
+else
+{
+    <a class="back-link" href="/scrum">← Repositories</a>
+}
+
+<section class="scrum-page">
+@if (_loading) { <div class="state">Loading…</div> }
+else if (_board is null) { <div class="state"><h3>Not found</h3></div> }
+else
+{
+    @if (!_editingDetails && !_editingColumns)
+    {
+        <header class="scrum-toolbar">
+            <div>
+                <div class="eyebrow">Board</div>
+                <h1 style="margin-bottom: 4px;">@_board.Name</h1>
+                @if (!string.IsNullOrWhiteSpace(_board.Description))
+                {
+                    <p class="muted">@_board.Description</p>
+                }
+            </div>
+            <div class="form-actions">
+                <button class="btn" @onclick="() => _showCreateItem = true">+ New Item</button>
+                <button class="btn" @onclick="StartEditColumns">Edit columns</button>
+                <button class="btn" @onclick="StartEditDetails">Edit</button>
+                <button class="btn" @onclick="DeleteBoardAsync">Delete</button>
+            </div>
+        </header>
+    }
+    else if (_editingDetails)
+    {
+        <div class="inline-form">
+            <h4>Edit board</h4>
+            <div class="form-row">
+                <label>Name</label>
+                <input @bind="_editName" @bind:event="oninput" />
+            </div>
+            <div class="form-row">
+                <label>Description</label>
+                <textarea rows="2" @bind="_editDescription" @bind:event="oninput"></textarea>
+            </div>
+            @if (_editError is not null) { <p class="error">@_editError</p> }
+            <div class="form-actions">
+                <button class="btn primary" @onclick="SaveDetailsAsync" disabled="@_saving">
+                    @(_saving ? "Saving…" : "Save")
+                </button>
+                <button class="btn" @onclick="() => _editingDetails = false">Cancel</button>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="inline-form">
+            <h4>Edit columns</h4>
+            <BoardColumnEditor @bind-Columns="_editColumns" />
+            @if (_editError is not null) { <p class="error">@_editError</p> }
+            <div class="form-actions">
+                <button class="btn primary" @onclick="SaveColumnsAsync" disabled="@(_saving || _editColumns.Count == 0)">
+                    @(_saving ? "Saving…" : "Save columns")
+                </button>
+                <button class="btn" @onclick="() => _editingColumns = false">Cancel</button>
+            </div>
+        </div>
+    }
+
+    <div class="catalog-body" style="grid-template-columns: 1fr;">
+        <div class="results" style="padding: 0;">
+            <div class="filters" style="position: static; border: none; padding: 0 0 20px; display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end;">
+                <div class="filter-group" style="margin: 0; padding: 0; border: none; min-width: 200px; flex: 1;">
+                    <label class="filter-label">Search</label>
+                    <input class="search-input" placeholder="title…"
+                           @bind="_search" @bind:event="oninput" @bind:after="DebouncedReload" />
+                </div>
+                <div class="filter-group" style="margin: 0; padding: 0; border: none;">
+                    <label class="filter-label">Type</label>
+                    <select class="filter-select" @bind="_type" @bind:after="ReloadBoardAsync">
+                        <option value="">All</option>
+                        <option value="Epic">Epic</option>
+                        <option value="Story">Story</option>
+                        <option value="Task">Task</option>
+                        <option value="Bug">Bug</option>
+                    </select>
+                </div>
+                <div class="filter-group" style="margin: 0; padding: 0; border: none;">
+                    <label class="filter-label">Priority</label>
+                    <select class="filter-select" @bind="_priority" @bind:after="ReloadBoardAsync">
+                        <option value="">All</option>
+                        <option value="Low">Low</option>
+                        <option value="Medium">Medium</option>
+                        <option value="High">High</option>
+                        <option value="Critical">Critical</option>
+                    </select>
+                </div>
+                <div class="filter-group" style="margin: 0; padding: 0; border: none;">
+                    <label class="filter-label">Assignee</label>
+                    <select class="filter-select" @bind="_assignee" @bind:after="ReloadBoardAsync">
+                        <option value="">Anyone</option>
+                        <option value="me">Assigned to me</option>
+                        <option value="none">Unassigned</option>
+                    </select>
+                </div>
+                <div class="filter-group" style="margin: 0; padding: 0; border: none;">
+                    <label class="filter-label">Sort</label>
+                    <select class="filter-select" @bind="_sort" @bind:after="ReloadBoardAsync">
+                        <option value="">Rank</option>
+                        <option value="rank-desc">Rank (desc)</option>
+                        <option value="priority">Priority (high → low)</option>
+                        <option value="priority-desc">Priority (low → high)</option>
+                        <option value="title">Title (A–Z)</option>
+                        <option value="title-desc">Title (Z–A)</option>
+                        <option value="points">Story points (low → high)</option>
+                        <option value="points-desc">Story points (high → low)</option>
+                        <option value="created">Newest first</option>
+                        <option value="created-asc">Oldest first</option>
+                    </select>
+                </div>
+                <div class="filter-group" style="margin: 0; padding: 0; border: none;">
+                    <button class="btn" @onclick="ClearFilters">Reset</button>
+                </div>
+            </div>
+
+            @if (_boardError is not null) { <div class="error">@_boardError</div> }
+
+            <div class="kanban">
+                @foreach (var col in _board.Columns.OrderBy(c => c.Order))
+                {
+                    var over = col.WipLimit.HasValue && col.Items.Count > col.WipLimit.Value;
+                    <div class="kanban-col">
+                        <div class="kanban-col-head">
+                            <span>@col.Name</span>
+                            <span class="@(over ? "wip over" : "wip")">
+                                @col.Items.Count@(col.WipLimit.HasValue ? $" / {col.WipLimit}" : "")
+                            </span>
+                        </div>
+                        <div class="kanban-col-body">
+                            @foreach (var item in col.Items)
+                            {
+                                <div class="kanban-card">
+                                    <div class="kanban-card-meta">
+                                        <span class="badge badge-type-@item.Type.ToLowerInvariant()">@item.Type</span>
+                                        <span class="badge badge-priority-@item.Priority.ToLowerInvariant()">@item.Priority</span>
+                                        @if (item.StoryPoints.HasValue)
+                                        {
+                                            <span class="badge">@item.StoryPoints pt</span>
+                                        }
+                                    </div>
+                                    <div class="kanban-card-title item-link" @onclick="() => _editItem = item">@item.Title</div>
+                                    <div class="muted small">@AssigneeLabel(item.AssigneeUserId)</div>
+                                    @if (_board.Columns.Count > 1)
+                                    {
+                                        <select class="move-select" @onchange="e => MoveItemAsync(item, col.Key, e.Value?.ToString())">
+                                            <option value="">Move to…</option>
+                                            @foreach (var target in _board.Columns.Where(c => c.Key != col.Key).OrderBy(c => c.Order))
+                                            {
+                                                <option value="@target.Key">@target.Name</option>
+                                            }
+                                        </select>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+</section>
+
+@if (_showCreateItem || _editItem is not null)
+{
+    <WorkItemEditDialog RepositoryId="_board!.RepositoryId"
+                         Item="_editItem"
+                         DefaultStatus="@(_board.Columns.OrderBy(c => c.Order).FirstOrDefault()?.Key ?? "todo")"
+                         StatusOptions="_board.Columns.OrderBy(c => c.Order).Select(c => c.Key).ToList()"
+                         Backlogs="_repoBacklogs"
+                         CurrentUserId="_currentUserId"
+                         OnClose="CloseDialog"
+                         OnSaved="SavedAsync" />
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    [CascadingParameter] private Task<AuthenticationState>? AuthStateTask { get; set; }
+
+    private BoardDetailDto? _board;
+    private bool _loading = true;
+    private string? _boardError;
+
+    private bool _editingDetails;
+    private bool _editingColumns;
+    private string _editName = "";
+    private string _editDescription = "";
+    private List<BoardColumnDto> _editColumns = new();
+    private string? _editError;
+    private bool _saving;
+
+    private string _search = "";
+    private string _type = "";
+    private string _priority = "";
+    private string _assignee = "";
+    private string _sort = "";
+
+    private List<BacklogDto> _repoBacklogs = new();
+    private Guid _currentUserId;
+
+    private bool _showCreateItem;
+    private WorkItemDto? _editItem;
+
+    private System.Threading.CancellationTokenSource? _debounceCts;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthStateTask is not null)
+        {
+            var state = await AuthStateTask;
+            var sub = state.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                   ?? state.User.FindFirst("sub")?.Value;
+            Guid.TryParse(sub, out _currentUserId);
+        }
+
+        await ReloadBoardAsync();
+
+        if (_board is not null)
+        {
+            var backlogs = await Api.GetAsync<List<BacklogDto>>($"/api/v1/scrum/repositories/{_board.RepositoryId}/backlogs");
+            if (backlogs is not null) _repoBacklogs = backlogs;
+        }
+
+        _loading = false;
+    }
+
+    private async Task DebouncedReload()
+    {
+        _debounceCts?.Cancel();
+        _debounceCts = new System.Threading.CancellationTokenSource();
+        var ct = _debounceCts.Token;
+        try
+        {
+            await Task.Delay(300, ct);
+            await ReloadBoardAsync();
+        }
+        catch (TaskCanceledException) { /* user kept typing */ }
+    }
+
+    private async Task ReloadBoardAsync()
+    {
+        _boardError = null;
+        try
+        {
+            var qs = new List<string>();
+            if (!string.IsNullOrWhiteSpace(_search))   qs.Add($"search={Uri.EscapeDataString(_search)}");
+            if (!string.IsNullOrWhiteSpace(_type))     qs.Add($"type={_type}");
+            if (!string.IsNullOrWhiteSpace(_priority)) qs.Add($"priority={_priority}");
+            if (_assignee == "me")                     qs.Add($"assigneeUserId={_currentUserId}");
+            else if (_assignee == "none")              qs.Add("unassigned=true");
+            if (!string.IsNullOrWhiteSpace(_sort))     qs.Add($"sort={_sort}");
+
+            var query = qs.Count > 0 ? $"?{string.Join('&', qs)}" : "";
+            _board = await Api.GetAsync<BoardDetailDto>($"/api/v1/scrum/boards/{Id}{query}");
+        }
+        catch (Exception ex) { _boardError = $"Failed to load board: {ex.Message}"; }
+        finally { StateHasChanged(); }
+    }
+
+    private async Task ClearFilters()
+    {
+        _search = ""; _type = ""; _priority = ""; _assignee = ""; _sort = "";
+        await ReloadBoardAsync();
+    }
+
+    private string AssigneeLabel(Guid? assigneeUserId)
+    {
+        if (assigneeUserId is null) return "Unassigned";
+        return assigneeUserId == _currentUserId ? "Me" : assigneeUserId.Value.ToString()[..8];
+    }
+
+    private async Task MoveItemAsync(WorkItemDto item, string fromColumnKey, string? toColumnKey)
+    {
+        if (string.IsNullOrWhiteSpace(toColumnKey) || _board is null) return;
+
+        var target = _board.Columns.FirstOrDefault(c => c.Key == toColumnKey);
+        var newRank = target?.Items.Count ?? 0;
+
+        await Api.PatchAsync($"/api/v1/scrum/work-items/{item.Id}/move", new MoveWorkItemRequest(toColumnKey, newRank));
+        await ReloadBoardAsync();
+    }
+
+    private void StartEditDetails()
+    {
+        if (_board is null) return;
+        _editName = _board.Name;
+        _editDescription = _board.Description;
+        _editError = null;
+        _editingDetails = true;
+        _editingColumns = false;
+    }
+
+    private void StartEditColumns()
+    {
+        if (_board is null) return;
+        _editColumns = _board.Columns.OrderBy(c => c.Order)
+            .Select(c => new BoardColumnDto(c.Key, c.Name, c.Order, c.WipLimit))
+            .ToList();
+        _editError = null;
+        _editingColumns = true;
+        _editingDetails = false;
+    }
+
+    private async Task SaveDetailsAsync()
+    {
+        _editError = null;
+        if (string.IsNullOrWhiteSpace(_editName))
+        {
+            _editError = "Name is required.";
+            return;
+        }
+
+        _saving = true;
+        try
+        {
+            await Api.PutAsync($"/api/v1/scrum/boards/{Id}", new UpdateBoardRequest(_editName.Trim(), _editDescription.Trim()));
+            _editingDetails = false;
+            await ReloadBoardAsync();
+        }
+        catch (Exception ex) { _editError = $"Save failed: {ex.Message}"; }
+        finally { _saving = false; }
+    }
+
+    private async Task SaveColumnsAsync()
+    {
+        _editError = null;
+        var keys = _editColumns.Select(c => c.Key.Trim().ToLowerInvariant()).ToList();
+        if (keys.Distinct(StringComparer.OrdinalIgnoreCase).Count() != keys.Count)
+        {
+            _editError = "Column keys must be unique.";
+            return;
+        }
+
+        _saving = true;
+        try
+        {
+            await Api.PutAsync($"/api/v1/scrum/boards/{Id}/columns", new UpdateBoardColumnsRequest(_editColumns));
+            _editingColumns = false;
+            await ReloadBoardAsync();
+        }
+        catch (Exception ex) { _editError = $"Save failed: {ex.Message}"; }
+        finally { _saving = false; }
+    }
+
+    private async Task DeleteBoardAsync()
+    {
+        if (_board is null) return;
+        var confirmed = await JS.InvokeAsync<bool>("confirm", $"Delete board \"{_board.Name}\"?");
+        if (!confirmed) return;
+
+        var repoId = _board.RepositoryId;
+        await Api.DeleteAsync($"/api/v1/scrum/boards/{Id}");
+        Nav.NavigateTo($"/scrum/{repoId}");
+    }
+
+    private void CloseDialog()
+    {
+        _showCreateItem = false;
+        _editItem = null;
+    }
+
+    private async Task SavedAsync()
+    {
+        _showCreateItem = false;
+        _editItem = null;
+        await ReloadBoardAsync();
+    }
+}

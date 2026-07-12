@@ -1,0 +1,185 @@
+@page "/computer-games"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject IApiClient Api
+
+<PageTitle>Catalog · Computer Games</PageTitle>
+
+<section class="catalog-page">
+    <header class="catalog-header">
+        <div class="eyebrow">Catalog · 04</div>
+        <h1>Computer Games</h1>
+        <p class="subtitle">Top-rated titles from RAWG &mdash; screenshots, platforms, ratings.</p>
+    </header>
+
+    <div class="catalog-body">
+        <aside class="filters">
+            <div class="filters-head">
+                <h4>Filters</h4>
+                <button class="filters-clear" @onclick="ClearFilters">Reset</button>
+            </div>
+
+            <div class="filter-group">
+                <label class="filter-label">Search</label>
+                <input class="search-input" placeholder="title, studio…"
+                       @bind="_search" @bind:event="oninput" @bind:after="DebouncedReload" />
+            </div>
+
+            <div class="filter-group">
+                <label class="filter-label">Genre</label>
+                <select class="filter-select" @bind="_genre" @bind:after="ReloadAsync">
+                    <option value="">Any genre</option>
+                    @foreach (var g in _facets?.Genres ?? new List<string>()) { <option value="@g">@g</option> }
+                </select>
+            </div>
+
+            <div class="filter-group">
+                <label class="filter-label">Platform</label>
+                <select class="filter-select" @bind="_platform" @bind:after="ReloadAsync">
+                    <option value="">Any platform</option>
+                    @foreach (var p in _facets?.Platforms ?? new List<string>()) { <option value="@p">@p</option> }
+                </select>
+            </div>
+
+            <div class="filter-group">
+                <label class="filter-label">Year range</label>
+                <div class="filter-row">
+                    <input type="number" class="filter-input" placeholder="from"
+                           @bind="_yearFrom" @bind:after="ReloadAsync" />
+                    <input type="number" class="filter-input" placeholder="to"
+                           @bind="_yearTo" @bind:after="ReloadAsync" />
+                </div>
+            </div>
+
+            <div class="filter-group">
+                <label class="filter-label">Sort</label>
+                <select class="filter-select" @bind="_sort" @bind:after="ReloadAsync">
+                    <option value="">Title (A–Z)</option>
+                    <option value="title-desc">Title (Z–A)</option>
+                    <option value="rating">Highest rated</option>
+                    <option value="year">Newest first</option>
+                    <option value="year-asc">Oldest first</option>
+                </select>
+            </div>
+        </aside>
+
+        <div class="results">
+            <div class="results-head">
+                <span class="results-count">
+                    @if (_data is not null) { <text><strong>@_data.TotalCount</strong> game@(_data.TotalCount == 1 ? "" : "s")</text> }
+                    else { <text>Loading…</text> }
+                </span>
+            </div>
+
+            @if (_loading) { <SkeletonGrid /> }
+            else if (_error is not null) { <div class="error">@_error</div> }
+            else if (_data is null || _data.Items.Count == 0)
+            {
+                <div class="state">
+                    <div class="state-icon">∅</div>
+                    <h3>No games match your filters</h3>
+                    <p>Try clearing some filters or broadening your search.</p>
+                </div>
+            }
+            else
+            {
+                <div class="card-grid">
+                    @foreach (var g in _data.Items)
+                    {
+                        <a class="item-card" href="@($"/computer-games/{g.Id}")">
+                            <div class="item-cover cover-wide" style="@CoverStyle(g.ImageUrl)">
+                                @if (string.IsNullOrEmpty(g.ImageUrl))
+                                { <div class="item-cover-empty">no screenshot</div> }
+                                @if (g.Rating.HasValue)
+                                {
+                                    <span class="rating-badge">
+                                        <span class="star">★</span>@g.Rating.Value.ToString("0.0")
+                                    </span>
+                                }
+                            </div>
+                            <div class="item-body">
+                                <h3 class="item-title">@g.Title</h3>
+                                <div class="item-meta">@g.ReleaseYear · <strong>@g.Platform</strong></div>
+                                <div class="item-tags">
+                                    @if (!string.IsNullOrWhiteSpace(g.Genre)) { <span class="tag">@g.Genre</span> }
+                                </div>
+                            </div>
+                        </a>
+                    }
+                </div>
+
+                <Pagination Page="_data.Page" TotalPages="_data.TotalPages" OnGo="GoToPage" />
+            }
+        </div>
+    </div>
+</section>
+
+@code {
+    private PagedResult<ComputerGameDto>? _data;
+    private FacetsDto? _facets;
+    private bool _loading = true;
+    private string? _error;
+    private int _page = 1;
+    private const int PageSize = 24;
+
+    private string _search = "";
+    private string _genre = "";
+    private string _platform = "";
+    private int? _yearFrom;
+    private int? _yearTo;
+    private string _sort = "";
+
+    private System.Threading.CancellationTokenSource? _debounceCts;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var facetsTask = Api.GetAsync<FacetsDto>("/api/v1/computer-games/facets");
+        var loadTask = ReloadAsync();
+        await Task.WhenAll(facetsTask, loadTask);
+        _facets = await facetsTask;
+        StateHasChanged();
+    }
+
+    private async Task DebouncedReload()
+    {
+        _debounceCts?.Cancel();
+        _debounceCts = new System.Threading.CancellationTokenSource();
+        var ct = _debounceCts.Token;
+        try { await Task.Delay(300, ct); await ReloadAsync(); }
+        catch (TaskCanceledException) { }
+    }
+
+    private async Task ReloadAsync()
+    {
+        _loading = true;
+        _error = null;
+        StateHasChanged();
+        try
+        {
+            var qs = new List<string> { $"page={_page}", $"pageSize={PageSize}" };
+            if (!string.IsNullOrWhiteSpace(_search))   qs.Add($"search={Uri.EscapeDataString(_search)}");
+            if (!string.IsNullOrWhiteSpace(_genre))    qs.Add($"genre={Uri.EscapeDataString(_genre)}");
+            if (!string.IsNullOrWhiteSpace(_platform)) qs.Add($"platform={Uri.EscapeDataString(_platform)}");
+            if (_yearFrom.HasValue)                    qs.Add($"yearFrom={_yearFrom}");
+            if (_yearTo.HasValue)                      qs.Add($"yearTo={_yearTo}");
+            if (!string.IsNullOrWhiteSpace(_sort))     qs.Add($"sort={_sort}");
+
+            _data = await Api.GetAsync<PagedResult<ComputerGameDto>>($"/api/v1/computer-games?{string.Join('&', qs)}");
+        }
+        catch (Exception ex) { _error = $"Failed to load: {ex.Message}"; }
+        finally { _loading = false; }
+    }
+
+    private async Task GoToPage(int p) { _page = p; await ReloadAsync(); }
+
+    private async Task ClearFilters()
+    {
+        _search = ""; _genre = ""; _platform = ""; _yearFrom = null; _yearTo = null; _sort = ""; _page = 1;
+        await ReloadAsync();
+    }
+
+    private static string CoverStyle(string? url) =>
+        string.IsNullOrWhiteSpace(url) ? "" : $"background-image: url('{url}');";
+
+    public sealed record FacetsDto(List<string> Genres, List<string> Platforms);
+}

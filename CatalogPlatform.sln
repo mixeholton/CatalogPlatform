@@ -1,0 +1,94 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.10.35013.160
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{1A2B3C4D-1111-1111-1111-000000000001}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{1A2B3C4D-2222-2222-2222-000000000002}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Catalog.Domain", "src\Catalog.Domain\Catalog.Domain.csproj", "{11111111-0001-0001-0001-000000000001}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Catalog.Application", "src\Catalog.Application\Catalog.Application.csproj", "{11111111-0002-0002-0002-000000000002}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Catalog.Infrastructure", "src\Catalog.Infrastructure\Catalog.Infrastructure.csproj", "{11111111-0003-0003-0003-000000000003}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Catalog.Api", "src\Catalog.Api\Catalog.Api.csproj", "{11111111-0004-0004-0004-000000000004}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Catalog.Shared", "src\Catalog.Shared\Catalog.Shared.csproj", "{11111111-0005-0005-0005-000000000005}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Catalog.Helpers", "src\Catalog.Helpers\Catalog.Helpers.csproj", "{11111111-0006-0006-0006-000000000006}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Catalog.Web", "src\Catalog.Web\Catalog.Web.csproj", "{11111111-0007-0007-0007-000000000007}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Catalog.UnitTests", "tests\Catalog.UnitTests\Catalog.UnitTests.csproj", "{11111111-0008-0008-0008-000000000008}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Catalog.IntegrationTests", "tests\Catalog.IntegrationTests\Catalog.IntegrationTests.csproj", "{11111111-0009-0009-0009-000000000009}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Catalog.E2ETests", "tests\Catalog.E2ETests\Catalog.E2ETests.csproj", "{11111111-000A-000A-000A-00000000000A}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{11111111-0001-0001-0001-000000000001}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{11111111-0001-0001-0001-000000000001}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{11111111-0001-0001-0001-000000000001}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{11111111-0001-0001-0001-000000000001}.Release|Any CPU.Build.0 = Release|Any CPU
+		{11111111-0002-0002-0002-000000000002}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{11111111-0002-0002-0002-000000000002}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{11111111-0002-0002-0002-000000000002}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{11111111-0002-0002-0002-000000000002}.Release|Any CPU.Build.0 = Release|Any CPU
+		{11111111-0003-0003-0003-000000000003}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{11111111-0003-0003-0003-000000000003}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{11111111-0003-0003-0003-000000000003}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{11111111-0003-0003-0003-000000000003}.Release|Any CPU.Build.0 = Release|Any CPU
+		{11111111-0004-0004-0004-000000000004}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{11111111-0004-0004-0004-000000000004}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{11111111-0004-0004-0004-000000000004}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{11111111-0004-0004-0004-000000000004}.Release|Any CPU.Build.0 = Release|Any CPU
+		{11111111-0005-0005-0005-000000000005}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{11111111-0005-0005-0005-000000000005}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{11111111-0005-0005-0005-000000000005}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{11111111-0005-0005-0005-000000000005}.Release|Any CPU.Build.0 = Release|Any CPU
+		{11111111-0006-0006-0006-000000000006}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{11111111-0006-0006-0006-000000000006}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{11111111-0006-0006-0006-000000000006}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{11111111-0006-0006-0006-000000000006}.Release|Any CPU.Build.0 = Release|Any CPU
+		{11111111-0007-0007-0007-000000000007}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{11111111-0007-0007-0007-000000000007}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{11111111-0007-0007-0007-000000000007}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{11111111-0007-0007-0007-000000000007}.Release|Any CPU.Build.0 = Release|Any CPU
+		{11111111-0008-0008-0008-000000000008}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{11111111-0008-0008-0008-000000000008}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{11111111-0008-0008-0008-000000000008}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{11111111-0008-0008-0008-000000000008}.Release|Any CPU.Build.0 = Release|Any CPU
+		{11111111-0009-0009-0009-000000000009}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{11111111-0009-0009-0009-000000000009}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{11111111-0009-0009-0009-000000000009}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{11111111-0009-0009-0009-000000000009}.Release|Any CPU.Build.0 = Release|Any CPU
+		{11111111-000A-000A-000A-00000000000A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{11111111-000A-000A-000A-00000000000A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{11111111-000A-000A-000A-00000000000A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{11111111-000A-000A-000A-00000000000A}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{11111111-0001-0001-0001-000000000001} = {1A2B3C4D-1111-1111-1111-000000000001}
+		{11111111-0002-0002-0002-000000000002} = {1A2B3C4D-1111-1111-1111-000000000001}
+		{11111111-0003-0003-0003-000000000003} = {1A2B3C4D-1111-1111-1111-000000000001}
+		{11111111-0004-0004-0004-000000000004} = {1A2B3C4D-1111-1111-1111-000000000001}
+		{11111111-0005-0005-0005-000000000005} = {1A2B3C4D-1111-1111-1111-000000000001}
+		{11111111-0006-0006-0006-000000000006} = {1A2B3C4D-1111-1111-1111-000000000001}
+		{11111111-0007-0007-0007-000000000007} = {1A2B3C4D-1111-1111-1111-000000000001}
+		{11111111-0008-0008-0008-000000000008} = {1A2B3C4D-2222-2222-2222-000000000002}
+		{11111111-0009-0009-0009-000000000009} = {1A2B3C4D-2222-2222-2222-000000000002}
+		{11111111-000A-000A-000A-00000000000A} = {1A2B3C4D-2222-2222-2222-000000000002}
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {AA111111-BBBB-CCCC-DDDD-EEEEEEEEEEEE}
+	EndGlobalSection
+EndGlobal

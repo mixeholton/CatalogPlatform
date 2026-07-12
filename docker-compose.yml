@@ -1,0 +1,54 @@
+version: '3.9'
+
+# Run both services locally:
+#   docker compose up --build
+#
+# On a server pulling from GHCR (after the workflow has pushed):
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# OR set CATALOG_IMAGE_API / CATALOG_IMAGE_WEB env vars to override.
+
+services:
+  api:
+    image: ${CATALOG_IMAGE_API:-catalog-api:local}
+    build:
+      context: .
+      dockerfile: src/Catalog.Api/Dockerfile
+    ports:
+      - "5043:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Default: "Data Source=/data/catalog.db"
+      Jwt__SigningKey: "${JWT_SIGNING_KEY:-DEV-ONLY-CHANGE-ME-32-CHARS-MINIMUM-PLEASE}"
+      # Imports__Tmdb__ApiKey: "${TMDB_API_KEY:-}"
+      # Imports__Rawg__ApiKey: "${RAWG_API_KEY:-}"
+      # Email__Provider: "Smtp"
+      # Email__Smtp__Host: "smtp.example.com"
+      # Email__Smtp__Username: "${SMTP_USER:-}"
+      # Email__Smtp__Password: "${SMTP_PASS:-}"
+    volumes:
+      - catalog-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  web:
+    image: ${CATALOG_IMAGE_WEB:-catalog-web:local}
+    build:
+      context: .
+      dockerfile: src/Catalog.Web/Dockerfile
+    ports:
+      - "5044:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ApiBaseUrl: "http://api:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  catalog-data:

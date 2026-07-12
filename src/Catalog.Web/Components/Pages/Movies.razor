@@ -1,0 +1,175 @@
+@page "/movies"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject IApiClient Api
+
+<PageTitle>Catalog · Movies</PageTitle>
+
+<section class="catalog-page">
+    <header class="catalog-header">
+        <div class="eyebrow">Catalog · 02</div>
+        <h1>Movies</h1>
+        <p class="subtitle">Popular films from TMDb &mdash; posters, ratings, directors.</p>
+    </header>
+
+    <div class="catalog-body">
+        <aside class="filters">
+            <div class="filters-head">
+                <h4>Filters</h4>
+                <button class="filters-clear" @onclick="ClearFilters">Reset</button>
+            </div>
+
+            <div class="filter-group">
+                <label class="filter-label">Search</label>
+                <input class="search-input" placeholder="title, director…"
+                       @bind="_search" @bind:event="oninput" @bind:after="DebouncedReload" />
+            </div>
+
+            <div class="filter-group">
+                <label class="filter-label">Genre</label>
+                <select class="filter-select" @bind="_genre" @bind:after="ReloadAsync">
+                    <option value="">Any genre</option>
+                    @foreach (var g in _genres) { <option value="@g">@g</option> }
+                </select>
+            </div>
+
+            <div class="filter-group">
+                <label class="filter-label">Year range</label>
+                <div class="filter-row">
+                    <input type="number" class="filter-input" placeholder="from"
+                           @bind="_yearFrom" @bind:after="ReloadAsync" />
+                    <input type="number" class="filter-input" placeholder="to"
+                           @bind="_yearTo" @bind:after="ReloadAsync" />
+                </div>
+            </div>
+
+            <div class="filter-group">
+                <label class="filter-label">Sort</label>
+                <select class="filter-select" @bind="_sort" @bind:after="ReloadAsync">
+                    <option value="">Title (A–Z)</option>
+                    <option value="title-desc">Title (Z–A)</option>
+                    <option value="rating">Highest rated</option>
+                    <option value="year">Newest first</option>
+                    <option value="year-asc">Oldest first</option>
+                </select>
+            </div>
+        </aside>
+
+        <div class="results">
+            <div class="results-head">
+                <span class="results-count">
+                    @if (_data is not null) { <text><strong>@_data.TotalCount</strong> movie@(_data.TotalCount == 1 ? "" : "s")</text> }
+                    else { <text>Loading…</text> }
+                </span>
+            </div>
+
+            @if (_loading) { <SkeletonGrid /> }
+            else if (_error is not null) { <div class="error">@_error</div> }
+            else if (_data is null || _data.Items.Count == 0)
+            {
+                <div class="state">
+                    <div class="state-icon">∅</div>
+                    <h3>No movies match your filters</h3>
+                    <p>Try clearing some filters or broadening your search.</p>
+                </div>
+            }
+            else
+            {
+                <div class="card-grid">
+                    @foreach (var m in _data.Items)
+                    {
+                        <a class="item-card" href="@($"/movies/{m.Id}")">
+                            <div class="item-cover" style="@CoverStyle(m.ImageUrl)">
+                                @if (string.IsNullOrEmpty(m.ImageUrl))
+                                { <div class="item-cover-empty">no poster</div> }
+                                @if (m.Rating.HasValue)
+                                {
+                                    <span class="rating-badge">
+                                        <span class="star">★</span>@m.Rating.Value.ToString("0.0")
+                                    </span>
+                                }
+                            </div>
+                            <div class="item-body">
+                                <h3 class="item-title">@m.Title</h3>
+                                <div class="item-meta">@m.ReleaseYear · <strong>@m.Director</strong></div>
+                                <div class="item-tags">
+                                    <span class="tag">@m.Genre</span>
+                                    <span class="tag">@m.RuntimeMinutes min</span>
+                                </div>
+                            </div>
+                        </a>
+                    }
+                </div>
+
+                <Pagination Page="_data.Page" TotalPages="_data.TotalPages" OnGo="GoToPage" />
+            }
+        </div>
+    </div>
+</section>
+
+@code {
+    private PagedResult<MovieDto>? _data;
+    private List<string> _genres = new();
+    private bool _loading = true;
+    private string? _error;
+    private int _page = 1;
+    private const int PageSize = 24;
+
+    private string _search = "";
+    private string _genre = "";
+    private int? _yearFrom;
+    private int? _yearTo;
+    private string _sort = "";
+
+    private System.Threading.CancellationTokenSource? _debounceCts;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Fire genres + first page in parallel.
+        var genresTask = Api.GetAsync<List<string>>("/api/v1/movies/genres");
+        var loadTask = ReloadAsync();
+        await Task.WhenAll(genresTask, loadTask);
+        _genres = (await genresTask) ?? new();
+        StateHasChanged();
+    }
+
+    private async Task DebouncedReload()
+    {
+        _debounceCts?.Cancel();
+        _debounceCts = new System.Threading.CancellationTokenSource();
+        var ct = _debounceCts.Token;
+        try { await Task.Delay(300, ct); await ReloadAsync(); }
+        catch (TaskCanceledException) { }
+    }
+
+    private async Task ReloadAsync()
+    {
+        _loading = true;
+        _error = null;
+        StateHasChanged();
+        try
+        {
+            var qs = new List<string> { $"page={_page}", $"pageSize={PageSize}" };
+            if (!string.IsNullOrWhiteSpace(_search)) qs.Add($"search={Uri.EscapeDataString(_search)}");
+            if (!string.IsNullOrWhiteSpace(_genre))  qs.Add($"genre={Uri.EscapeDataString(_genre)}");
+            if (_yearFrom.HasValue)                  qs.Add($"yearFrom={_yearFrom}");
+            if (_yearTo.HasValue)                    qs.Add($"yearTo={_yearTo}");
+            if (!string.IsNullOrWhiteSpace(_sort))   qs.Add($"sort={_sort}");
+
+            _data = await Api.GetAsync<PagedResult<MovieDto>>($"/api/v1/movies?{string.Join('&', qs)}");
+        }
+        catch (Exception ex) { _error = $"Failed to load: {ex.Message}"; }
+        finally { _loading = false; }
+    }
+
+    private async Task GoToPage(int p) { _page = p; await ReloadAsync(); }
+
+    private async Task ClearFilters()
+    {
+        _search = ""; _genre = ""; _yearFrom = null; _yearTo = null; _sort = ""; _page = 1;
+        await ReloadAsync();
+    }
+
+    private static string CoverStyle(string? url) =>
+        string.IsNullOrWhiteSpace(url) ? "" : $"background-image: url('{url}');";
+}

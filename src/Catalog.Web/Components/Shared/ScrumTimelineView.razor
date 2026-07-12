@@ -1,0 +1,196 @@
+@inject IApiClient Api
+@inject IJSRuntime JS
+
+<div class="scrum-toolbar">
+    <span></span>
+    <button class="btn primary" @onclick="() => _showCreateSprint = true">+ New Sprint</button>
+</div>
+
+@if (Sprints.Count == 0)
+{
+    <div class="state">
+        <div class="state-icon">∅</div>
+        <h3>No sprints yet</h3>
+        <p>Create a sprint with whatever start and end dates you like, then assign work items to it.</p>
+    </div>
+}
+else
+{
+    @foreach (var sprint in Sprints.OrderBy(s => s.StartDateUtc))
+    {
+        var sprintDays = Math.Max(1, (sprint.EndDateUtc.Date - sprint.StartDateUtc.Date).TotalDays);
+        var sprintItems = AllItems.Where(i => i.SprintId == sprint.Id).ToList();
+        var todayPct = TodayPercent(sprint);
+
+        <div class="timeline-lane">
+            <div class="timeline-lane-header">
+                <div>
+                    <strong>@sprint.Name</strong>
+                    <span class="muted"> · @sprint.StartDateUtc.ToString("MMM d, yyyy") – @sprint.EndDateUtc.ToString("MMM d, yyyy")</span>
+                    @if (!string.IsNullOrWhiteSpace(sprint.Goal))
+                    {
+                        <p class="muted" style="margin: 4px 0 0;">@sprint.Goal</p>
+                    }
+                </div>
+                <div class="form-actions">
+                    <button class="btn" @onclick="() => _editSprint = sprint">Edit</button>
+                    <button class="btn" @onclick="() => DeleteSprintAsync(sprint)">Delete</button>
+                </div>
+            </div>
+
+            <div class="timeline-track" style="height: @(Math.Max(1, sprintItems.Count) * 38)px;">
+                @if (todayPct is { } tp)
+                {
+                    <div class="timeline-today-marker" style="left: @(tp.ToString("0.###"))%;" title="Today"></div>
+                }
+
+                @if (sprintItems.Count == 0)
+                {
+                    <p class="muted" style="padding: 10px;">No work items in this sprint yet.</p>
+                }
+                else
+                {
+                    var rowIndex = 0;
+                    @foreach (var item in sprintItems.OrderBy(i => i.StartDateUtc ?? sprint.StartDateUtc))
+                    {
+                        var top = rowIndex * 38;
+                        rowIndex++;
+
+                        @if (item.StartDateUtc is null && item.DueDateUtc is null)
+                        {
+                            <div class="timeline-undated badge-type-@(item.Type.ToLowerInvariant())"
+                                 style="top: @(top)px;"
+                                 @onclick="() => OnSelectItem.InvokeAsync(item)" title="@item.Title">
+                                @item.Title
+                            </div>
+                        }
+                        else
+                        {
+                            var (leftPct, widthPct) = BarPosition(sprint, item, sprintDays);
+                            <div class="timeline-bar badge-type-@(item.Type.ToLowerInvariant())"
+                                 style="left: @(leftPct.ToString("0.###"))%; width: @(widthPct.ToString("0.###"))%; top: @(top)px;"
+                                 title="@item.Title (@item.PercentComplete%)"
+                                 @onclick="() => OnSelectItem.InvokeAsync(item)">
+                                <div class="timeline-progress" style="width: @(item.PercentComplete)%;"></div>
+                                <span class="timeline-bar-label">
+                                    @item.Title
+                                    @if (item.DependsOnIds.Count > 0)
+                                    {
+                                        <span class="timeline-dep-badge" title="@DependencyTooltip(item)">🔗</span>
+                                    }
+                                </span>
+                            </div>
+                        }
+                    }
+                }
+            </div>
+        </div>
+    }
+}
+
+@{
+    var unscheduled = AllItems.Where(i => i.SprintId == null).OrderBy(i => i.Title).ToList();
+}
+@if (unscheduled.Count > 0)
+{
+    <div class="timeline-lane">
+        <div class="timeline-lane-header">
+            <strong>Backlog (no sprint)</strong>
+        </div>
+        <ul class="timeline-backlog-list">
+            @foreach (var item in unscheduled)
+            {
+                <li @onclick="() => OnSelectItem.InvokeAsync(item)">
+                    <span class="badge badge-type-@(item.Type.ToLowerInvariant())">@item.Type</span>
+                    <span class="item-link">@item.Title</span>
+                    <span class="muted">@item.Status</span>
+                    <span class="muted">@item.PercentComplete%</span>
+                </li>
+            }
+        </ul>
+    </div>
+}
+
+@if (_showCreateSprint)
+{
+    <SprintEditDialog RepositoryId="RepositoryId"
+                       OnClose="() => _showCreateSprint = false"
+                       OnSaved="SprintSavedAsync" />
+}
+
+@if (_editSprint is not null)
+{
+    <SprintEditDialog RepositoryId="RepositoryId"
+                       Sprint="_editSprint"
+                       OnClose="() => _editSprint = null"
+                       OnSaved="SprintSavedAsync" />
+}
+
+@code {
+    [Parameter] public Guid RepositoryId { get; set; }
+    [Parameter] public List<WorkItemDto> AllItems { get; set; } = new();
+    [Parameter] public List<SprintDto> Sprints { get; set; } = new();
+    [Parameter] public Guid CurrentUserId { get; set; }
+    [Parameter] public EventCallback<WorkItemDto> OnSelectItem { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private bool _showCreateSprint;
+    private SprintDto? _editSprint;
+
+    private static (double leftPct, double widthPct) BarPosition(SprintDto sprint, WorkItemDto item, double sprintDays)
+    {
+        var laneStart = sprint.StartDateUtc.Date;
+        var laneEnd = sprint.EndDateUtc.Date;
+
+        var start = (item.StartDateUtc ?? item.DueDateUtc ?? laneStart).Date;
+        var end = (item.DueDateUtc ?? item.StartDateUtc ?? laneEnd).Date;
+
+        if (start < laneStart) start = laneStart;
+        if (end > laneEnd) end = laneEnd;
+        if (end < start) end = start;
+
+        var leftDays = (start - laneStart).TotalDays;
+        var widthDays = Math.Max(0.5, (end - start).TotalDays + 1);
+
+        var leftPct = leftDays / sprintDays * 100.0;
+        var widthPct = widthDays / sprintDays * 100.0;
+
+        if (leftPct + widthPct > 100.0) widthPct = 100.0 - leftPct;
+
+        return (leftPct, widthPct);
+    }
+
+    private static double? TodayPercent(SprintDto sprint)
+    {
+        var today = DateTime.UtcNow.Date;
+        if (today < sprint.StartDateUtc.Date || today > sprint.EndDateUtc.Date) return null;
+
+        var totalDays = Math.Max(1, (sprint.EndDateUtc.Date - sprint.StartDateUtc.Date).TotalDays);
+        var elapsed = (today - sprint.StartDateUtc.Date).TotalDays;
+        return elapsed / totalDays * 100.0;
+    }
+
+    private string DependencyTooltip(WorkItemDto item)
+    {
+        var titles = item.DependsOnIds
+            .Select(id => AllItems.FirstOrDefault(x => x.Id == id)?.Title ?? "(unknown)")
+            .ToList();
+        return "Depends on: " + string.Join(", ", titles);
+    }
+
+    private async Task SprintSavedAsync()
+    {
+        _showCreateSprint = false;
+        _editSprint = null;
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task DeleteSprintAsync(SprintDto sprint)
+    {
+        var confirmed = await JS.InvokeAsync<bool>("confirm", $"Delete sprint \"{sprint.Name}\"?");
+        if (!confirmed) return;
+
+        await Api.DeleteAsync($"/api/v1/scrum/sprints/{sprint.Id}");
+        await OnChanged.InvokeAsync();
+    }
+}

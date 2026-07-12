@@ -1,0 +1,39 @@
+<div class="tree-node">
+    <div class="tree-row" style="padding-left: @(Depth * 20)px;">
+        @if (_children.Count > 0)
+        {
+            <button type="button" class="tree-toggle" @onclick="() => _expanded = !_expanded">@(_expanded ? "▾" : "▸")</button>
+        }
+        else
+        {
+            <span class="tree-toggle-spacer"></span>
+        }
+        <span class="badge badge-type-@Item.Type.ToLowerInvariant()">@Item.Type</span>
+        <span class="item-link" @onclick="() => OnSelect.InvokeAsync(Item)">@Item.Title</span>
+        <span class="muted">@Item.Status</span>
+        <span class="badge badge-priority-@Item.Priority.ToLowerInvariant()">@Item.Priority</span>
+    </div>
+
+    @if (_expanded)
+    {
+        @foreach (var child in _children)
+        {
+            <WorkItemTreeNode Item="child" AllItems="AllItems" Depth="Depth + 1" OnSelect="OnSelect" />
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public WorkItemDto Item { get; set; } = default!;
+    [Parameter] public IReadOnlyList<WorkItemDto> AllItems { get; set; } = Array.Empty<WorkItemDto>();
+    [Parameter] public int Depth { get; set; }
+    [Parameter] public EventCallback<WorkItemDto> OnSelect { get; set; }
+
+    private bool _expanded = true;
+    private List<WorkItemDto> _children = new();
+
+    protected override void OnParametersSet()
+    {
+        _children = AllItems.Where(i => i.ParentId == Item.Id).OrderBy(i => i.Rank).ToList();
+    }
+}

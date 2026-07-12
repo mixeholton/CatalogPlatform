@@ -1,0 +1,58 @@
+# Build outputs
+bin/
+obj/
+out/
+publish/
+*.pdb
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Rider / JetBrains
+.idea/
+*.DotSettings.user
+
+# VS Code
+.vscode/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Test output
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+coverage/
+
+# SQLite databases (the dev seed file)
+*.db
+*.db-shm
+*.db-wal
+
+# EF generated SQL scripts
+migrate.sql
+
+# User secrets (local only)
+secrets.json
+
+# NuGet
+*.nupkg
+.nuget/
+packages/
+
+# Logs
+*.log
+logs/
+
+# OS / editor swap files
+*.swp
+*~
+
+# Claude Code local state
+.claude/

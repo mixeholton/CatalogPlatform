@@ -1,0 +1,16 @@
+version: '3.9'
+
+# Production override: pull pre-built images from GHCR rather than building locally.
+# Set CATALOG_REPO=<owner>/<repo> in .env or your environment first.
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+
+services:
+  api:
+    image: ghcr.io/${CATALOG_REPO:-your-org/catalog}-api:latest
+    build: !reset null
+
+  web:
+    image: ghcr.io/${CATALOG_REPO:-your-org/catalog}-web:latest
+    build: !reset null

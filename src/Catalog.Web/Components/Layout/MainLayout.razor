@@ -1,0 +1,28 @@
+@inherits LayoutComponentBase
+
+<div class="page">
+    <aside class="sidebar">
+        <div class="brand">
+            <h1>Catalog<span class="brand-dot">.</span></h1>
+            <small>arch · v1.0</small>
+        </div>
+        <nav>
+            <NavLink href="/" Match="NavLinkMatch.All">Home</NavLink>
+            <NavLink href="/boardgames">Boardgames</NavLink>
+            <NavLink href="/movies">Movies</NavLink>
+            <NavLink href="/books">Books</NavLink>
+            <NavLink href="/computer-games">Computer Games</NavLink>
+
+            <div class="nav-section-label">Scrum</div>
+            <NavLink href="/scrum">Repositories</NavLink>
+        </nav>
+
+        <div class="sidebar-footer">
+            <AccountStatus />
+        </div>
+    </aside>
+
+    <main class="content">
+        @Body
+    </main>
+</div>

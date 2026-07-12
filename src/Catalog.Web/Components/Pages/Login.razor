@@ -1,0 +1,206 @@
+@page "/login"
+@attribute [AllowAnonymous]
+@rendermode InteractiveServer
+@inject IApiClient Api
+@inject TokenAuthStateProvider AuthState
+@inject SessionHandoffStore Handoff
+@inject NavigationManager Nav
+
+<PageTitle>Catalog · Login</PageTitle>
+
+<section class="login">
+    <div class="eyebrow">Authentication</div>
+
+    @if (_step == LoginStep.Credentials)
+    {
+        <h1>Sign in</h1>
+        <p class="muted" style="margin-top: -4px; margin-bottom: 24px;">
+            With 2FA enabled, you'll receive a 6-digit code by email.
+        </p>
+
+        <EditForm Model="_credentials" OnValidSubmit="SubmitCredentialsAsync" class="login-form">
+            <DataAnnotationsValidator />
+
+            <label>
+                <span>Email</span>
+                <InputText @bind-Value="_credentials.Email" placeholder="admin@catalog.local" />
+            </label>
+
+            <label>
+                <span>Password</span>
+                <InputText @bind-Value="_credentials.Password" type="password" placeholder="Admin#12345" />
+            </label>
+
+            <button class="btn primary" type="submit" disabled="@_busy">
+                @(_busy ? "Signing in…" : "Sign in")
+            </button>
+        </EditForm>
+
+        @if (_error is not null) { <p class="error">@_error</p> }
+
+        <p class="muted small" style="margin-top: 20px;">
+            Default seeded admin: <code>admin@catalog.local</code> / <code>Admin#12345</code><br/>
+            (2FA is on; in the dev "Log" email provider, the code prints to the API console.)
+        </p>
+    }
+    else if (_step == LoginStep.TwoFactor)
+    {
+        <h1>Check your email</h1>
+        <p class="muted" style="margin-top: -4px; margin-bottom: 24px;">
+            We sent a 6-digit code to <strong>@_credentials.Email</strong>.
+            It expires at @(_challengeExpiresLocal?.ToString("HH:mm:ss") ?? "—").
+        </p>
+
+        <EditForm Model="_twoFactor" OnValidSubmit="SubmitCodeAsync" class="login-form">
+            <DataAnnotationsValidator />
+
+            <label>
+                <span>Verification code</span>
+                <InputText @bind-Value="_twoFactor.Code"
+                           inputmode="numeric"
+                           autocomplete="one-time-code"
+                           pattern="\d{6}"
+                           maxlength="6"
+                           placeholder="000000"
+                           style="font-family: 'JetBrains Mono', monospace; font-size: 24px; letter-spacing: 0.4em; text-align: center;" />
+            </label>
+
+            <button class="btn primary" type="submit" disabled="@_busy">
+                @(_busy ? "Verifying…" : "Verify and sign in")
+            </button>
+        </EditForm>
+
+        @if (_error is not null) { <p class="error">@_error</p> }
+
+        <button class="btn" style="margin-top: 16px;" @onclick="ResetFlowAsync">
+            ← Use a different account
+        </button>
+
+        <p class="muted small" style="margin-top: 20px;">
+            Dev tip: in the API console, look for a block beginning with <code>──── EMAIL (dev) ────</code>.
+        </p>
+    }
+    else if (_step == LoginStep.Success && _token is not null)
+    {
+        <h1>Signed in.</h1>
+
+        <div class="token-box">
+            <h4>Welcome, @_token.UserName</h4>
+            <p class="muted">
+                Roles: @string.Join(", ", _token.Roles) · Expires @_token.ExpiresAtUtc.ToLocalTime()
+            </p>
+            <details>
+                <summary>Access token</summary>
+                <pre class="token">@_token.AccessToken</pre>
+            </details>
+        </div>
+
+        <button class="btn" style="margin-top: 16px;" @onclick="ResetFlowAsync">
+            ← Sign in again
+        </button>
+    }
+</section>
+
+@code {
+    private enum LoginStep { Credentials, TwoFactor, Success }
+
+    [SupplyParameterFromQuery]
+    private string? ReturnUrl { get; set; }
+
+    private LoginStep _step = LoginStep.Credentials;
+    private CredentialsForm _credentials = new();
+    private TwoFactorForm _twoFactor = new();
+    private LoginResponse? _challenge;
+    private DateTime? _challengeExpiresLocal;
+    private AuthTokenResponse? _token;
+    private string? _error;
+    private bool _busy;
+
+    private async Task SubmitCredentialsAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            var resp = await Api.PostAsync<LoginRequest, LoginResponse>(
+                "/api/v1/auth/login",
+                new LoginRequest(_credentials.Email, _credentials.Password));
+
+            if (resp is null) { _error = "No response from server."; return; }
+
+            if (resp.RequiresTwoFactor)
+            {
+                _challenge = resp;
+                _challengeExpiresLocal = resp.ChallengeExpiresUtc?.ToLocalTime();
+                _twoFactor = new TwoFactorForm();
+                _step = LoginStep.TwoFactor;
+            }
+            else
+            {
+                _token = new AuthTokenResponse(
+                    resp.AccessToken!, resp.RefreshToken!,
+                    resp.ExpiresAtUtc!.Value, resp.UserName!, resp.Roles!);
+                await CompleteSignInAsync();
+            }
+        }
+        catch (Exception ex) { _error = $"Login failed: {ex.Message}"; }
+        finally { _busy = false; }
+    }
+
+    private async Task SubmitCodeAsync()
+    {
+        if (_challenge?.ChallengeId is null) { _error = "Missing challenge."; return; }
+        _busy = true;
+        _error = null;
+        try
+        {
+            _token = await Api.PostAsync<VerifyTwoFactorRequest, AuthTokenResponse>(
+                "/api/v1/auth/login/verify",
+                new VerifyTwoFactorRequest(_challenge.ChallengeId.Value, _twoFactor.Code.Trim()));
+
+            if (_token is null) { _error = "Verification failed."; return; }
+            await CompleteSignInAsync();
+        }
+        catch (Exception ex) { _error = $"Verification failed: {ex.Message}"; }
+        finally { _busy = false; }
+    }
+
+    private Task CompleteSignInAsync()
+    {
+        if (_token is null) return Task.CompletedTask;
+
+        AuthState.SignIn(_token);
+        _step = LoginStep.Success;
+
+        // Hand the token to a real HTTP request so it can set the persistent session
+        // cookie (HttpContext.SignInAsync isn't available from within this circuit).
+        var target = string.IsNullOrWhiteSpace(ReturnUrl) ? "/" : ReturnUrl;
+        var code = Handoff.Store(_token);
+        Nav.NavigateTo($"/account/session/{code}?returnUrl={Uri.EscapeDataString(target)}", forceLoad: true);
+        return Task.CompletedTask;
+    }
+
+    private Task ResetFlowAsync()
+    {
+        _step = LoginStep.Credentials;
+        _credentials = new();
+        _twoFactor = new();
+        _challenge = null;
+        _challengeExpiresLocal = null;
+        _token = null;
+        _error = null;
+        AuthState.SignOut();
+        return Task.CompletedTask;
+    }
+
+    private sealed class CredentialsForm
+    {
+        public string Email { get; set; } = "";
+        public string Password { get; set; } = "";
+    }
+
+    private sealed class TwoFactorForm
+    {
+        public string Code { get; set; } = "";
+    }
+}

@@ -1,0 +1,103 @@
+@inject IApiClient Api
+
+<div class="modal-overlay" @onclick="Close">
+    <div class="modal" @onclick:stopPropagation="true">
+        <h3>@(IsEdit ? "Edit sprint" : "New sprint")</h3>
+
+        <div class="form-row">
+            <label>Name</label>
+            <input @bind="_name" @bind:event="oninput" placeholder="e.g. Sprint 1" />
+        </div>
+
+        <div class="form-row">
+            <label>Goal</label>
+            <textarea rows="3" @bind="_goal" @bind:event="oninput" placeholder="What should this sprint achieve? (optional)"></textarea>
+        </div>
+
+        <div class="form-grid-2">
+            <div class="form-row">
+                <label>Start date</label>
+                <input type="date" @bind="_startDate" @bind:format="yyyy-MM-dd" />
+            </div>
+            <div class="form-row">
+                <label>End date</label>
+                <input type="date" @bind="_endDate" @bind:format="yyyy-MM-dd" />
+            </div>
+        </div>
+
+        @if (_error is not null) { <p class="error">@_error</p> }
+
+        <div class="modal-actions">
+            <button class="btn" @onclick="Close" disabled="@_busy">Cancel</button>
+            <button class="btn primary" @onclick="SaveAsync" disabled="@(_busy || string.IsNullOrWhiteSpace(_name))">
+                @(_busy ? "Saving…" : "Save")
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public Guid RepositoryId { get; set; }
+    [Parameter] public SprintDto? Sprint { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnSaved { get; set; }
+
+    private bool IsEdit => Sprint is not null;
+
+    private string _name = "";
+    private string _goal = "";
+    private DateTime? _startDate = DateTime.UtcNow.Date;
+    private DateTime? _endDate = DateTime.UtcNow.Date.AddDays(14);
+    private string? _error;
+    private bool _busy;
+
+    protected override void OnInitialized()
+    {
+        if (Sprint is { } sprint)
+        {
+            _name = sprint.Name;
+            _goal = sprint.Goal;
+            _startDate = sprint.StartDateUtc;
+            _endDate = sprint.EndDateUtc;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        _error = null;
+
+        if (!_startDate.HasValue || !_endDate.HasValue)
+        {
+            _error = "Start and end dates are required.";
+            return;
+        }
+
+        if (_endDate <= _startDate)
+        {
+            _error = "End date must be after the start date.";
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            if (IsEdit)
+            {
+                await Api.PutAsync($"/api/v1/scrum/sprints/{Sprint!.Id}",
+                    new UpdateSprintRequest(_name.Trim(), _goal.Trim(), _startDate.Value, _endDate.Value));
+            }
+            else
+            {
+                await Api.PostAsync<CreateSprintRequest, object>(
+                    $"/api/v1/scrum/repositories/{RepositoryId}/sprints",
+                    new CreateSprintRequest(_name.Trim(), _goal.Trim(), _startDate.Value, _endDate.Value));
+            }
+
+            await OnSaved.InvokeAsync();
+        }
+        catch (Exception ex) { _error = $"Save failed: {ex.Message}"; }
+        finally { _busy = false; }
+    }
+
+    private async Task Close() => await OnClose.InvokeAsync();
+}

@@ -1,0 +1,41 @@
+@page "/"
+@attribute [Authorize]
+
+<PageTitle>Catalog · Home</PageTitle>
+
+<section class="hero">
+    <div class="eyebrow">Catalog Platform · v1.0</div>
+    <h1>A modular .NET catalog,<br/><em>built for the long run.</em></h1>
+    <p class="lede">
+        Real data from real sources. Boardgames from BoardGameGeek, movies from TMDb,
+        books from Open Library, games from RAWG. CQRS + DDD on the back-end,
+        Blazor on the front.
+    </p>
+
+    <div class="feature-grid">
+        <a href="/boardgames" class="feature-card" data-accent="rust">
+            <span class="feature-num">01 · BGG</span>
+            <h3>Boardgames</h3>
+            <p>Hot list from BoardGameGeek with full descriptions and player counts.</p>
+            <span class="feature-arrow">→</span>
+        </a>
+        <a href="/movies" class="feature-card" data-accent="teal">
+            <span class="feature-num">02 · TMDb</span>
+            <h3>Movies</h3>
+            <p>Popular movies with posters, ratings, and director credits.</p>
+            <span class="feature-arrow">→</span>
+        </a>
+        <a href="/books" class="feature-card" data-accent="gold">
+            <span class="feature-num">03 · OpenLib</span>
+            <h3>Books</h3>
+            <p>Curated books across genres with cover art from Open Library.</p>
+            <span class="feature-arrow">→</span>
+        </a>
+        <a href="/computer-games" class="feature-card" data-accent="green">
+            <span class="feature-num">04 · RAWG</span>
+            <h3>Computer Games</h3>
+            <p>Top-rated games with screenshots and platform breakdowns.</p>
+            <span class="feature-arrow">→</span>
+        </a>
+    </div>
+</section>

@@ -1,0 +1,221 @@
+@page "/scrum"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject IApiClient Api
+@inject NavigationManager Nav
+
+<PageTitle>Catalog · Scrum</PageTitle>
+
+<section class="catalog-page">
+    <header class="catalog-header">
+        <div class="eyebrow">Scrum</div>
+        <h1>Repositories</h1>
+        <p class="subtitle">Your project workspaces — each with custom backlogs and Kanban boards.</p>
+    </header>
+
+    <div class="catalog-body">
+        <aside class="filters">
+            <div class="filters-head">
+                <h4>Filters</h4>
+                <button class="filters-clear" @onclick="ClearFilters">Reset</button>
+            </div>
+
+            <div class="filter-group">
+                <label class="filter-label">Search</label>
+                <input class="search-input" placeholder="name or key…"
+                       @bind="_search" @bind:event="oninput" @bind:after="DebouncedReload" />
+            </div>
+
+            <div class="filter-group">
+                <label class="filter-label">Sort</label>
+                <select class="filter-select" @bind="_sort" @bind:after="ReloadAsync">
+                    <option value="">Name (A–Z)</option>
+                    <option value="name-desc">Name (Z–A)</option>
+                    <option value="key">Key (A–Z)</option>
+                    <option value="created">Newest first</option>
+                    <option value="created-asc">Oldest first</option>
+                </select>
+            </div>
+
+            <AuthorizeView Roles="Admin">
+                <div class="filter-group">
+                    <label class="filter-label">
+                        <input type="checkbox" @bind="_allUsers" @bind:after="ReloadAsync" />
+                        Show all users' repositories
+                    </label>
+                </div>
+            </AuthorizeView>
+        </aside>
+
+        <div class="results">
+            <div class="scrum-toolbar">
+                <span class="results-count">
+                    @if (_data is not null)
+                    {
+                        <text><strong>@_data.TotalCount</strong> repositor@(_data.TotalCount == 1 ? "y" : "ies")</text>
+                    }
+                    else { <text>Loading…</text> }
+                </span>
+                <button class="btn primary" @onclick="() => _showCreate = !_showCreate">
+                    @(_showCreate ? "Cancel" : "+ New Repository")
+                </button>
+            </div>
+
+            @if (_showCreate)
+            {
+                <div class="inline-form">
+                    <h4>New repository</h4>
+                    <div class="form-grid-2">
+                        <div class="form-row">
+                            <label>Name</label>
+                            <input @bind="_newName" @bind:event="oninput" placeholder="e.g. Marketing Site" />
+                        </div>
+                        <div class="form-row">
+                            <label>Key (slug)</label>
+                            <input @bind="_newKey" @bind:event="oninput" placeholder="e.g. marketing-site" />
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <label>Description</label>
+                        <textarea rows="2" @bind="_newDescription" @bind:event="oninput" placeholder="What is this for? (optional)"></textarea>
+                    </div>
+                    @if (_createError is not null) { <p class="error">@_createError</p> }
+                    <div class="form-actions">
+                        <button class="btn primary" @onclick="CreateAsync" disabled="@_creating">
+                            @(_creating ? "Creating…" : "Create")
+                        </button>
+                    </div>
+                </div>
+            }
+
+            @if (_loading) { <SkeletonGrid /> }
+            else if (_error is not null) { <div class="error">@_error</div> }
+            else if (_data is null || _data.Items.Count == 0)
+            {
+                <div class="state">
+                    <div class="state-icon">∅</div>
+                    <h3>No repositories yet</h3>
+                    <p>Create your first repository to start adding backlogs and boards.</p>
+                </div>
+            }
+            else
+            {
+                <div class="scrum-grid">
+                    @foreach (var repo in _data.Items)
+                    {
+                        <a class="scrum-card" href="@($"/scrum/{repo.Id}")">
+                            <div class="scrum-card-key">@repo.Key</div>
+                            <h3>@repo.Name</h3>
+                            @if (!string.IsNullOrWhiteSpace(repo.Description))
+                            {
+                                <p class="scrum-card-desc">@repo.Description</p>
+                            }
+                            <div class="scrum-card-meta">
+                                <span>@repo.BacklogCount backlog@(repo.BacklogCount == 1 ? "" : "s")</span>
+                                <span>@repo.BoardCount board@(repo.BoardCount == 1 ? "" : "s")</span>
+                                <span>@repo.CreatedUtc.ToLocalTime().ToString("MMM d, yyyy")</span>
+                            </div>
+                        </a>
+                    }
+                </div>
+
+                <Pagination Page="_data.Page" TotalPages="_data.TotalPages" OnGo="GoToPage" />
+            }
+        </div>
+    </div>
+</section>
+
+@code {
+    private PagedResult<RepositoryDto>? _data;
+    private bool _loading = true;
+    private string? _error;
+    private int _page = 1;
+    private const int PageSize = 24;
+
+    private string _search = "";
+    private string _sort = "";
+    private bool _allUsers;
+
+    private bool _showCreate;
+    private bool _creating;
+    private string _newName = "";
+    private string _newKey = "";
+    private string _newDescription = "";
+    private string? _createError;
+
+    private System.Threading.CancellationTokenSource? _debounceCts;
+
+    protected override async Task OnInitializedAsync() => await ReloadAsync();
+
+    private async Task DebouncedReload()
+    {
+        _debounceCts?.Cancel();
+        _debounceCts = new System.Threading.CancellationTokenSource();
+        var ct = _debounceCts.Token;
+        try
+        {
+            await Task.Delay(300, ct);
+            await ReloadAsync();
+        }
+        catch (TaskCanceledException) { /* user kept typing */ }
+    }
+
+    private async Task ReloadAsync()
+    {
+        _loading = true;
+        _error = null;
+        StateHasChanged();
+        try
+        {
+            var qs = new List<string>
+            {
+                $"page={_page}",
+                $"pageSize={PageSize}"
+            };
+            if (!string.IsNullOrWhiteSpace(_search)) qs.Add($"search={Uri.EscapeDataString(_search)}");
+            if (!string.IsNullOrWhiteSpace(_sort))   qs.Add($"sort={_sort}");
+            if (_allUsers)                            qs.Add("allUsers=true");
+
+            _data = await Api.GetAsync<PagedResult<RepositoryDto>>($"/api/v1/scrum/repositories?{string.Join('&', qs)}");
+        }
+        catch (Exception ex) { _error = $"Failed to load: {ex.Message}"; }
+        finally { _loading = false; }
+    }
+
+    private async Task GoToPage(int p)
+    {
+        _page = p;
+        await ReloadAsync();
+    }
+
+    private async Task ClearFilters()
+    {
+        _search = ""; _sort = ""; _allUsers = false; _page = 1;
+        await ReloadAsync();
+    }
+
+    private async Task CreateAsync()
+    {
+        _createError = null;
+        if (string.IsNullOrWhiteSpace(_newName) || string.IsNullOrWhiteSpace(_newKey))
+        {
+            _createError = "Name and key are required.";
+            return;
+        }
+
+        _creating = true;
+        try
+        {
+            var result = await Api.PostAsync<CreateRepositoryRequest, IdResponse>(
+                "/api/v1/scrum/repositories",
+                new CreateRepositoryRequest(_newName.Trim(), _newKey.Trim(), _newDescription.Trim()));
+
+            if (result is not null)
+                Nav.NavigateTo($"/scrum/{result.Id}");
+        }
+        catch (Exception ex) { _createError = $"Create failed: {ex.Message}"; }
+        finally { _creating = false; }
+    }
+
+    private sealed record IdResponse(Guid Id);
+}

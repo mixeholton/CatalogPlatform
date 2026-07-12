@@ -1,0 +1,480 @@
+@inject IApiClient Api
+
+<div class="modal-overlay" @onclick="Close">
+    <div class="modal" @onclick:stopPropagation="true">
+        <h3>@(IsEdit ? "Edit work item" : "New work item")</h3>
+
+        <div class="form-row">
+            <label>Title</label>
+            <input @bind="_title" @bind:event="oninput" placeholder="Short summary" />
+        </div>
+
+        <div class="form-row">
+            <label>Description</label>
+            <textarea rows="3" @bind="_description" @bind:event="oninput" placeholder="Details (optional)"></textarea>
+        </div>
+
+        <div class="form-grid-2">
+            <div class="form-row">
+                <label>Type</label>
+                <select @bind="_type" @bind:after="OnTypeChangedAsync">
+                    <option value="Epic">Epic</option>
+                    <option value="Story">Story</option>
+                    <option value="Task">Task</option>
+                    <option value="Bug">Bug</option>
+                </select>
+            </div>
+            <div class="form-row">
+                <label>Priority</label>
+                <select @bind="_priority">
+                    <option value="Low">Low</option>
+                    <option value="Medium">Medium</option>
+                    <option value="High">High</option>
+                    <option value="Critical">Critical</option>
+                </select>
+            </div>
+        </div>
+
+        @if (_type != "Epic")
+        {
+            <div class="form-row">
+                <label>Parent</label>
+                <select @bind="_parentId">
+                    <option value="">— None —</option>
+                    @foreach (var p in _parentOptions)
+                    {
+                        <option value="@p.Id">@p.Title (@p.Type)</option>
+                    }
+                </select>
+            </div>
+        }
+
+        <div class="form-grid-2">
+            <div class="form-row">
+                <label>Story points</label>
+                <input type="number" min="0" @bind="_storyPointsText" placeholder="—" />
+            </div>
+            @if (!IsEdit)
+            {
+                <div class="form-row">
+                    <label>Status</label>
+                    <input @bind="_status" list="statusOptions" placeholder="e.g. todo" />
+                    <datalist id="statusOptions">
+                        @foreach (var s in StatusOptions)
+                        {
+                            <option value="@s" />
+                        }
+                    </datalist>
+                </div>
+            }
+            else
+            {
+                <div class="form-row">
+                    <label>Status</label>
+                    <input value="@Item!.Status" disabled title="Move the item from the board or backlog to change status" />
+                </div>
+            }
+        </div>
+
+        <div class="form-grid-2">
+            <div class="form-row">
+                <label>Backlog</label>
+                <select @bind="_backlogId">
+                    <option value="">— None —</option>
+                    @foreach (var b in Backlogs)
+                    {
+                        <option value="@b.Id">@b.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="form-row">
+                <label>Sprint</label>
+                <select @bind="_sprintId">
+                    <option value="">— None (Backlog) —</option>
+                    @foreach (var s in Sprints)
+                    {
+                        <option value="@s.Id">@s.Name (@s.StartDateUtc.ToString("MMM d") – @s.EndDateUtc.ToString("MMM d"))</option>
+                    }
+                </select>
+            </div>
+        </div>
+
+        <div class="form-grid-2">
+            <div class="form-row">
+                <label>Start date</label>
+                <input type="date" @bind="_startDate" @bind:format="yyyy-MM-dd" />
+            </div>
+            <div class="form-row">
+                <label>Due date</label>
+                <input type="date" @bind="_dueDate" @bind:format="yyyy-MM-dd" />
+            </div>
+        </div>
+
+        <div class="form-row">
+            <label>% done</label>
+            <div style="display:flex; align-items:center; gap:10px;">
+                <input type="range" min="0" max="100" step="5" @bind="_percentComplete" @bind:event="oninput" style="flex:1;" />
+                <span class="muted" style="min-width:42px; text-align:right;">@_percentComplete%</span>
+            </div>
+        </div>
+
+        <div class="form-row">
+            <label>Assignee (user id)</label>
+            <div style="display:flex; gap:8px;">
+                <input @bind="_assigneeUserId" @bind:event="oninput" placeholder="GUID, or leave blank" style="flex:1;" />
+                <button type="button" class="btn" @onclick="AssignToMe">Me</button>
+                <button type="button" class="btn" @onclick="ClearAssignee">Clear</button>
+            </div>
+        </div>
+
+        @if (IsEdit)
+        {
+            <div class="form-row">
+                <label>Linked commits</label>
+                @if (_commitLinks.Count == 0)
+                {
+                    <p class="muted" style="margin: 4px 0;">No commits linked yet.</p>
+                }
+                else
+                {
+                    <ul class="commit-link-list">
+                        @foreach (var link in _commitLinks)
+                        {
+                            <li>
+                                <code>@link.Sha.Substring(0, Math.Min(7, link.Sha.Length))</code>
+                                @if (!string.IsNullOrWhiteSpace(link.Message)) { <span> @link.Message</span> }
+                                @if (!string.IsNullOrWhiteSpace(link.Author)) { <span class="muted"> — @link.Author</span> }
+                                @if (link.CommittedUtc is { } committed) { <span class="muted"> (@committed.ToString("yyyy-MM-dd"))</span> }
+                                @if (!string.IsNullOrWhiteSpace(link.Url))
+                                {
+                                    <a href="@link.Url" target="_blank" rel="noopener noreferrer">link</a>
+                                }
+                                <button type="button" class="btn" @onclick="() => RemoveCommitLinkAsync(link.Id)">Remove</button>
+                            </li>
+                        }
+                    </ul>
+                }
+
+                <div class="form-grid-2">
+                    <input @bind="_commitSha" @bind:event="oninput" placeholder="Sha (7-40 hex chars)" />
+                    <input @bind="_commitAuthor" @bind:event="oninput" placeholder="Author (optional)" />
+                </div>
+                <div class="form-grid-2">
+                    <input @bind="_commitMessage" @bind:event="oninput" placeholder="Message (optional)" />
+                    <input @bind="_commitUrl" @bind:event="oninput" placeholder="URL (optional)" />
+                </div>
+                @if (_commitError is not null) { <p class="error">@_commitError</p> }
+                <div class="form-actions">
+                    <button type="button" class="btn" @onclick="AddCommitLinkAsync" disabled="@(_commitBusy || string.IsNullOrWhiteSpace(_commitSha))">
+                        @(_commitBusy ? "Adding…" : "+ Add commit")
+                    </button>
+                </div>
+            </div>
+
+            <div class="form-row">
+                <label>Depends on</label>
+                @if (_dependencies.Count == 0)
+                {
+                    <p class="muted" style="margin: 4px 0;">No dependencies yet.</p>
+                }
+                else
+                {
+                    <ul class="commit-link-list">
+                        @foreach (var dep in _dependencies)
+                        {
+                            <li>
+                                <span>@dep.DependsOnTitle</span>
+                                <span class="badge">@dep.DependsOnStatus</span>
+                                <button type="button" class="btn" @onclick="() => RemoveDependencyAsync(dep.Id)">Remove</button>
+                            </li>
+                        }
+                    </ul>
+                }
+
+                @{
+                    var depOptions = AllItems
+                        .Where(i => i.Id != Item!.Id && !_dependencies.Any(d => d.DependsOnWorkItemId == i.Id))
+                        .OrderBy(i => i.Title)
+                        .ToList();
+                }
+                @if (depOptions.Count > 0)
+                {
+                    <div style="display:flex; gap:8px;">
+                        <select @bind="_dependencyToAdd" style="flex:1;">
+                            <option value="">— Select item —</option>
+                            @foreach (var i in depOptions)
+                            {
+                                <option value="@i.Id">@i.Title (@i.Type)</option>
+                            }
+                        </select>
+                        <button type="button" class="btn" @onclick="AddDependencyAsync" disabled="@(_depBusy || string.IsNullOrWhiteSpace(_dependencyToAdd))">
+                            @(_depBusy ? "Adding…" : "+ Add dependency")
+                        </button>
+                    </div>
+                }
+                @if (_depError is not null) { <p class="error">@_depError</p> }
+            </div>
+        }
+
+        @if (_error is not null) { <p class="error">@_error</p> }
+
+        <div class="modal-actions">
+            <button class="btn" @onclick="Close" disabled="@_busy">Cancel</button>
+            <button class="btn primary" @onclick="SaveAsync" disabled="@(_busy || string.IsNullOrWhiteSpace(_title))">
+                @(_busy ? "Saving…" : "Save")
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public Guid RepositoryId { get; set; }
+    [Parameter] public WorkItemDto? Item { get; set; }
+    [Parameter] public string? DefaultStatus { get; set; }
+    [Parameter] public Guid? DefaultBacklogId { get; set; }
+    [Parameter] public IReadOnlyList<string> StatusOptions { get; set; } = Array.Empty<string>();
+    [Parameter] public IReadOnlyList<BacklogDto> Backlogs { get; set; } = Array.Empty<BacklogDto>();
+    [Parameter] public IReadOnlyList<SprintDto> Sprints { get; set; } = Array.Empty<SprintDto>();
+    [Parameter] public IReadOnlyList<WorkItemDto> AllItems { get; set; } = Array.Empty<WorkItemDto>();
+    [Parameter] public Guid CurrentUserId { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnSaved { get; set; }
+
+    private bool IsEdit => Item is not null;
+
+    private string _title = "";
+    private string _description = "";
+    private string _type = "Story";
+    private string _priority = "Medium";
+    private string _status = "todo";
+    private string _storyPointsText = "";
+    private string _backlogId = "";
+    private string _sprintId = "";
+    private DateTime? _startDate;
+    private DateTime? _dueDate;
+    private int _percentComplete;
+    private string _assigneeUserId = "";
+    private string _parentId = "";
+    private List<WorkItemDto> _parentOptions = new();
+    private string? _error;
+    private bool _busy;
+
+    private List<CommitLinkDto> _commitLinks = new();
+    private string _commitSha = "";
+    private string _commitMessage = "";
+    private string _commitUrl = "";
+    private string _commitAuthor = "";
+    private string? _commitError;
+    private bool _commitBusy;
+
+    private List<WorkItemDependencyDto> _dependencies = new();
+    private string _dependencyToAdd = "";
+    private string? _depError;
+    private bool _depBusy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Item is { } item)
+        {
+            _title = item.Title;
+            _description = item.Description;
+            _type = item.Type;
+            _priority = item.Priority;
+            _status = item.Status;
+            _storyPointsText = item.StoryPoints?.ToString() ?? "";
+            _backlogId = item.BacklogId?.ToString() ?? "";
+            _sprintId = item.SprintId?.ToString() ?? "";
+            _startDate = item.StartDateUtc;
+            _dueDate = item.DueDateUtc;
+            _percentComplete = item.PercentComplete;
+            _assigneeUserId = item.AssigneeUserId?.ToString() ?? "";
+            _parentId = item.ParentId?.ToString() ?? "";
+
+            var detail = await Api.GetAsync<WorkItemDetailDto>($"/api/v1/scrum/work-items/{item.Id}");
+            _commitLinks = detail?.CommitLinks.ToList() ?? new();
+            _dependencies = detail?.Dependencies.ToList() ?? new();
+        }
+        else
+        {
+            _status = DefaultStatus ?? "todo";
+            _backlogId = DefaultBacklogId?.ToString() ?? "";
+        }
+
+        await LoadParentOptionsAsync();
+    }
+
+    private async Task OnTypeChangedAsync()
+    {
+        if (_type == "Epic") _parentId = "";
+        await LoadParentOptionsAsync();
+    }
+
+    private async Task LoadParentOptionsAsync()
+    {
+        if (_type == "Epic")
+        {
+            _parentOptions = new();
+            return;
+        }
+
+        var options = new List<WorkItemDto>();
+
+        var epics = await Api.GetAsync<PagedResult<WorkItemDto>>(
+            $"/api/v1/scrum/repositories/{RepositoryId}/work-items?type=Epic&pageSize=200");
+        if (epics is not null) options.AddRange(epics.Items);
+
+        if (_type != "Story")
+        {
+            var stories = await Api.GetAsync<PagedResult<WorkItemDto>>(
+                $"/api/v1/scrum/repositories/{RepositoryId}/work-items?type=Story&pageSize=200");
+            if (stories is not null) options.AddRange(stories.Items);
+        }
+
+        _parentOptions = options.Where(x => x.Id != Item?.Id).OrderBy(x => x.Title).ToList();
+
+        if (!string.IsNullOrEmpty(_parentId) && !_parentOptions.Any(x => x.Id.ToString() == _parentId))
+            _parentId = "";
+    }
+
+    private void AssignToMe() => _assigneeUserId = CurrentUserId.ToString();
+    private void ClearAssignee() => _assigneeUserId = "";
+
+    private async Task AddCommitLinkAsync()
+    {
+        _commitError = null;
+
+        if (string.IsNullOrWhiteSpace(_commitSha))
+        {
+            _commitError = "Sha is required.";
+            return;
+        }
+
+        _commitBusy = true;
+        try
+        {
+            var result = await Api.PostAsync<AddCommitLinkRequest, IdResponse>(
+                $"/api/v1/scrum/work-items/{Item!.Id}/commits",
+                new AddCommitLinkRequest(
+                    _commitSha.Trim(),
+                    string.IsNullOrWhiteSpace(_commitMessage) ? null : _commitMessage.Trim(),
+                    string.IsNullOrWhiteSpace(_commitUrl) ? null : _commitUrl.Trim(),
+                    string.IsNullOrWhiteSpace(_commitAuthor) ? null : _commitAuthor.Trim(),
+                    null));
+
+            if (result is not null)
+            {
+                var detail = await Api.GetAsync<WorkItemDetailDto>($"/api/v1/scrum/work-items/{Item!.Id}");
+                _commitLinks = detail?.CommitLinks.ToList() ?? _commitLinks;
+            }
+
+            _commitSha = "";
+            _commitMessage = "";
+            _commitUrl = "";
+            _commitAuthor = "";
+        }
+        catch (Exception ex) { _commitError = $"Add commit failed: {ex.Message}"; }
+        finally { _commitBusy = false; }
+    }
+
+    private async Task RemoveCommitLinkAsync(Guid commitLinkId)
+    {
+        await Api.DeleteAsync($"/api/v1/scrum/work-items/{Item!.Id}/commits/{commitLinkId}");
+        _commitLinks = _commitLinks.Where(x => x.Id != commitLinkId).ToList();
+    }
+
+    private async Task AddDependencyAsync()
+    {
+        _depError = null;
+
+        if (!Guid.TryParse(_dependencyToAdd, out var dependsOnId))
+            return;
+
+        _depBusy = true;
+        try
+        {
+            var result = await Api.PostAsync<AddDependencyRequest, IdResponse>(
+                $"/api/v1/scrum/work-items/{Item!.Id}/dependencies",
+                new AddDependencyRequest(dependsOnId));
+
+            if (result is not null)
+            {
+                var detail = await Api.GetAsync<WorkItemDetailDto>($"/api/v1/scrum/work-items/{Item!.Id}");
+                _dependencies = detail?.Dependencies.ToList() ?? _dependencies;
+            }
+
+            _dependencyToAdd = "";
+        }
+        catch (Exception ex) { _depError = $"Add dependency failed: {ex.Message}"; }
+        finally { _depBusy = false; }
+    }
+
+    private async Task RemoveDependencyAsync(Guid dependencyId)
+    {
+        await Api.DeleteAsync($"/api/v1/scrum/work-items/{Item!.Id}/dependencies/{dependencyId}");
+        _dependencies = _dependencies.Where(x => x.Id != dependencyId).ToList();
+    }
+
+    private sealed record IdResponse(Guid Id);
+
+    private async Task SaveAsync()
+    {
+        _error = null;
+
+        int? storyPoints = null;
+        if (!string.IsNullOrWhiteSpace(_storyPointsText))
+        {
+            if (!int.TryParse(_storyPointsText, out var sp) || sp < 0)
+            {
+                _error = "Story points must be a non-negative number.";
+                return;
+            }
+            storyPoints = sp;
+        }
+
+        Guid? assigneeUserId = null;
+        if (!string.IsNullOrWhiteSpace(_assigneeUserId))
+        {
+            if (!Guid.TryParse(_assigneeUserId, out var aid))
+            {
+                _error = "Assignee must be a valid GUID.";
+                return;
+            }
+            assigneeUserId = aid;
+        }
+
+        Guid? backlogId = string.IsNullOrWhiteSpace(_backlogId) ? null : Guid.Parse(_backlogId);
+        Guid? parentId = string.IsNullOrWhiteSpace(_parentId) ? null : Guid.Parse(_parentId);
+        Guid? sprintId = string.IsNullOrWhiteSpace(_sprintId) ? null : Guid.Parse(_sprintId);
+
+        if (_startDate.HasValue && _dueDate.HasValue && _dueDate < _startDate)
+        {
+            _error = "Due date must be on or after the start date.";
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            if (IsEdit)
+            {
+                await Api.PutAsync($"/api/v1/scrum/work-items/{Item!.Id}", new UpdateWorkItemRequest(
+                    _title.Trim(), _description.Trim(), _type, _priority, storyPoints, assigneeUserId, backlogId, parentId,
+                    sprintId, _startDate, _dueDate, _percentComplete));
+            }
+            else
+            {
+                await Api.PostAsync<CreateWorkItemRequest, object>(
+                    $"/api/v1/scrum/repositories/{RepositoryId}/work-items",
+                    new CreateWorkItemRequest(backlogId, _type, _title.Trim(), _description.Trim(),
+                        string.IsNullOrWhiteSpace(_status) ? "todo" : _status.Trim(), _priority, storyPoints, assigneeUserId, parentId,
+                        sprintId, _startDate, _dueDate, _percentComplete));
+            }
+
+            await OnSaved.InvokeAsync();
+        }
+        catch (Exception ex) { _error = $"Save failed: {ex.Message}"; }
+        finally { _busy = false; }
+    }
+
+    private async Task Close() => await OnClose.InvokeAsync();
+}
