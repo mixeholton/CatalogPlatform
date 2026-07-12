@@ -20,8 +20,10 @@ public sealed class CommitLink
     {
         if (string.IsNullOrWhiteSpace(sha) || !Regex.IsMatch(sha.Trim(), "^[0-9a-fA-F]{7,40}$"))
             throw new DomainException("Sha must be a 7-40 character hexadecimal commit hash.");
-        if (!string.IsNullOrWhiteSpace(url) && !Uri.TryCreate(url, UriKind.Absolute, out _))
-            throw new DomainException("Url must be an absolute URL.");
+        if (!string.IsNullOrWhiteSpace(url) &&
+            (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var parsedUrl) ||
+             (parsedUrl.Scheme != Uri.UriSchemeHttp && parsedUrl.Scheme != Uri.UriSchemeHttps)))
+            throw new DomainException("Url must be an absolute http(s) URL.");
 
         Id = Guid.NewGuid();
         Sha = sha.Trim();

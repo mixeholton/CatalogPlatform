@@ -129,9 +129,16 @@ try
 
     app.Run();
 }
-catch (Exception ex)
+// HostAbortedException is thrown by the hosting infrastructure to unwind the
+// entry point after the host is captured (e.g. WebApplicationFactory in tests,
+// or `dotnet ef` at design time). Swallowing it hides the real host from the
+// test harness ("entry point exited without ever building an IHost"), so let it
+// propagate. Any other startup failure is logged fatally and rethrown so the
+// process exits non-zero instead of pretending to have started cleanly.
+catch (Exception ex) when (ex is not HostAbortedException)
 {
     Log.Fatal(ex, "Catalog.Api failed to start.");
+    throw;
 }
 finally
 {
