@@ -51,6 +51,17 @@ builder.Services.AddHttpClient<IApiClient, ApiClient>(client =>
 {
     var apiBase = builder.Configuration["ApiBaseUrl"] ?? "https://localhost:5443";
     client.BaseAddress = new Uri(apiBase);
+})
+.ConfigurePrimaryHttpMessageHandler(() =>
+{
+    var handler = new HttpClientHandler();
+    // The API's self-signed dev/CI certificate isn't in the trust store, which
+    // would break server-side calls to it. Accept untrusted certs ONLY when the
+    // API is on loopback (local dev / CI). Real remote hosts are still validated.
+    handler.ServerCertificateCustomValidationCallback = (msg, _, _, errors) =>
+        errors == System.Net.Security.SslPolicyErrors.None ||
+        msg.RequestUri?.Host is "localhost" or "127.0.0.1" or "[::1]";
+    return handler;
 });
 
 var app = builder.Build();

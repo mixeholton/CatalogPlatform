@@ -40,9 +40,7 @@ env:
   # Placeholder values — change to your real names when you have a real target.
   AZURE_WEBAPP_NAME_API: catalog-api          # → catalog-api.azurewebsites.net
   AZURE_WEBAPP_NAME_WEB: catalog-web          # → catalog-web.azurewebsites.net
-
-  IMAGE_NAME_API: ${{ github.repository }}-api
-  IMAGE_NAME_WEB: ${{ github.repository }}-web
+  # Docker image names are computed (lowercased) inside the docker job.
 
 jobs:
   # ─── 1. Build & test ────────────────────────────────────────────
@@ -220,6 +218,15 @@ jobs:
 
       - uses: docker/setup-buildx-action@v3
 
+      # GHCR/Docker repository names must be lowercase, but github.repository
+      # can contain uppercase (e.g. mixeholton/CatalogPlatform). Lowercase it.
+      - name: Compute lowercase image names
+        id: img
+        run: |
+          repo="$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')"
+          echo "api=ghcr.io/${repo}-api" >> "$GITHUB_OUTPUT"
+          echo "web=ghcr.io/${repo}-web" >> "$GITHUB_OUTPUT"
+
       - name: Login to GHCR
         uses: docker/login-action@v3
         with:
@@ -234,8 +241,8 @@ jobs:
           file: src/Catalog.Api/Dockerfile
           push: true
           tags: |
-            ghcr.io/${{ env.IMAGE_NAME_API }}:latest
-            ghcr.io/${{ env.IMAGE_NAME_API }}:${{ github.sha }}
+            ${{ steps.img.outputs.api }}:latest
+            ${{ steps.img.outputs.api }}:${{ github.sha }}
 
       - name: Build & push Web image
         uses: docker/build-push-action@v5
@@ -244,8 +251,8 @@ jobs:
           file: src/Catalog.Web/Dockerfile
           push: true
           tags: |
-            ghcr.io/${{ env.IMAGE_NAME_WEB }}:latest
-            ghcr.io/${{ env.IMAGE_NAME_WEB }}:${{ github.sha }}
+            ${{ steps.img.outputs.web }}:latest
+            ${{ steps.img.outputs.web }}:${{ github.sha }}
 
   # ─── 5a. Deploy to Azure App Service ───────────────────────────
   deploy-azure:
